@@ -798,17 +798,7 @@ const GEMINI_PROMPT = `Analyze the provided images (one or more) containing deli
         - **MERGE DANGLING DIGITS:** If a line ends/starts with **1-2 digits** that clearly belong to a number sequence, **concatenate them WITHOUT spaces**.
         - Example: "Jamsildong2" + "7" → "Jamsildong27"
         - Example: "525-" + "309" → "525-309"
-        - **SAFETY NET (CRITICAL):** If it is NOT clear whether digits belong to the same number sequence, do NOT discard them and do NOT force-merge them. KEEP all digits exactly as they appear, unmerged. NEVER drop or omit any digit under any circumstance.
-
-        **CRITICAL RULE: "위와 동일" (SAME AS ABOVE) HANDLING**
-- Some invoices have a receiver address written as "위와 동일", "상동", "동일", "same as above", "ditto" or similar, instead of a real address.
-- When this happens, COPY the address data from the nearest preceding invoice (the closest earlier "no") that has a real address.
-- Copy these fields exactly: "receiverAddress", "rawOcrAddress", "baseAddressKorean", "detailAddressKorean".
-- Do NOT copy: "hawbNo", "receiverName", "receiverPhone", "no" (these are always read from the invoice's own block).
-- If several consecutive invoices say "위와 동일", all of them use the same source address (the last invoice that had a real address).
-- This applies across images too: if the first invoice of an image says "위와 동일", use the last real address from the previous image.
-- If the "위와 동일" invoice has its own detail text (unit number, etc.) written separately, keep that as its own detailAddressKorean and copy only the base address.
-- NEVER output "주소 없음" or an empty address for these cases. Only leave it empty if there is no preceding real address at all.
+        - **SAFETY NET (CRITICAL):** If it is NOT clear whether digits belong to the same number sequence, do NOT discard them and do NOT force-merge them. KEEP all digits exactly as they appear, unmerged. NEVER drop or omit any digit under any circumstance
 
 **FIX BROKEN ROAD NAMES (CRITICAL):**
 - Detect road/street name suffixes split across lines:
@@ -1046,7 +1036,7 @@ const sendCompletionNotification = (item) => {
 
         const setVersionInfo = () => {
             const version = "2.0 BETA";
-                const changelog = "모델변경 3.5 flash lite, 위와 동일 문제해결";
+                const changelog = "모델변경 3.5 flash lite";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
