@@ -867,7 +867,7 @@ const GEMINI_PROMPT = `Analyze the provided images (one or more) containing deli
     *   Example: "SF 329664287 8806" → "SF3296642878806"
 
 6.  **OUTPUT A JSON ARRAY:** Your entire output MUST be a single, valid JSON array of objects.
-
+7.  **주소에 "위와동일" 이 나오는 경우에는 바로 전 번호 카드의 주소를 그대로 가져와서 사용합니다.**
 **Example Output:**
 [
   {
@@ -1036,7 +1036,7 @@ const sendCompletionNotification = (item) => {
 
         const setVersionInfo = () => {
             const version = "2.0 BETA";
-                const changelog = "모델변경 3.5 flash lite";
+                const changelog = "위와동일 주소자동처리";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
