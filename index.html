@@ -891,6 +891,7 @@ const GEMINI_PROMPT = `Analyze the provided images (one or more) containing deli
 
 // 방문등록 등 특별 관리가 필요한 주소 키워드 리스트
 const SPECIAL_ADDRESSES = [
+    "동탄신리천로 618",
     "동탄대로6길 20",
     "동탄대로6길 50",
     "동탄순환대로20길 31",
@@ -1036,7 +1037,7 @@ const sendCompletionNotification = (item) => {
 
         const setVersionInfo = () => {
             const version = "2.0 BETA";
-                const changelog = "위와동일 주소자동처리";
+            const changelog = "위와동일 주소자동처리+문자서\"퀵\"단어 제거 및 방문등록 주소 추가";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3459,7 +3460,7 @@ if (!tempApiKeyForLocalTest) {
                             const cleanPhoneNumber = getCleanPhoneNumber(currentItem.receiverTelephoneNo);
                             if (cleanPhoneNumber && cleanPhoneNumber.startsWith('010')) {
                                 setTimeout(() => {
-                                    const messageBody = `SF택배 퀵배송 왔습니다. (${location})`;
+                                    const messageBody = `SF택배 배송 왔습니다. (${location})`;
                                     window.location.href = `sms:${cleanPhoneNumber}?body=${encodeURIComponent(messageBody)}`;
                                 }, 500);
                             }
