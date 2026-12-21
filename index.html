@@ -1058,7 +1058,7 @@ const sendCompletionNotification = (item) => {
                     touchTarget = frontDoorButton;
                     longPressTimer = setTimeout(() => {
                         isLongPress = true;
-                        const itemNo = parseInt(frontDoorButton.dataset.no, 10);
+                        const itemNo = parseInt(frontDoorButton.dataset.uid, 10);
                         openCompletionOptionsModal(itemNo);
                     }, 300);
                 }
@@ -1099,8 +1099,8 @@ const sendCompletionNotification = (item) => {
 
                     if (mapIconTapCount === 1) { // 첫 번째 탭
                         mapIconTapTimer = setTimeout(() => {
-                            const itemNo = parseInt(mapButton.dataset.no, 10);
-                            const item = deliveryItems.find(i => i.no === itemNo);
+                            const itemNo = parseInt(mapButton.dataset.uid, 10);
+                            const item = deliveryItems.find(i => i.uid === itemNo);
                             if (item) {
                                 openMap(item); // 일반 복사 및 지도 열기
                             }
@@ -1109,8 +1109,8 @@ const sendCompletionNotification = (item) => {
                     } else if (mapIconTapCount === 2) { // 두 번째 탭 (더블 탭)
                         clearTimeout(mapIconTapTimer);
                         mapIconTapTimer = setTimeout(() => {
-                            const itemNo = parseInt(mapButton.dataset.no, 10);
-                            const item = deliveryItems.find(i => i.no === itemNo);
+                            const itemNo = parseInt(mapButton.dataset.uid, 10);
+                            const item = deliveryItems.find(i => i.uid === itemNo);
                             if (item) {
                                 const textToCopy = `*${item.no}. ${extractClipboardAddressPart(item)}`;
                                 navigator.clipboard.writeText(textToCopy);
@@ -1120,8 +1120,8 @@ const sendCompletionNotification = (item) => {
                         }, 300);
                     } else if (mapIconTapCount === 3) { // 세 번째 탭 (트리플 탭)
                         clearTimeout(mapIconTapTimer);
-                        const itemNo = parseInt(mapButton.dataset.no, 10);
-                        const item = deliveryItems.find(i => i.no === itemNo);
+                        const itemNo = parseInt(mapButton.dataset.uid, 10);
+                        const item = deliveryItems.find(i => i.uid === itemNo);
                         if (item) {
                             // ▼▼▼ [수정] 별표 2개로 변경 (기존 길게 터치 기능) ▼▼▼
                             const textToCopy = `**${item.no}. ${extractClipboardAddressPart(item)}`;
@@ -1147,13 +1147,13 @@ const sendCompletionNotification = (item) => {
                     event.preventDefault(); // touchend에서 처리하므로 기본 click 이벤트 방지
                     return;
                 }
-                const itemNo = parseInt(target.dataset.no, 10);
+                const itemNo = parseInt(target.dataset.uid, 10);
 
                 switch (action) {
                     case 'copy-completion':
                         {
                             triggerVibration(); // <-- [추가]
-                            const item = deliveryItems.find(i => i.no === itemNo);
+                            const item = deliveryItems.find(i => i.uid === itemNo);
                             if (item) {
                                 const completionText = item.completionType === '본인전달'
                                     ? (item.receiverNameKorean || '')
@@ -1173,13 +1173,13 @@ const sendCompletionNotification = (item) => {
                     case 'edit-completion-detail':
                         {
                             triggerVibration(); // <-- [추가]
-                            const item = deliveryItems.find(i => i.no === itemNo);
+                            const item = deliveryItems.find(i => i.uid === itemNo);
                             if (item) {
                                 const isEditableText = ['본인전달', '직접입력'].includes(item.completionType);
                                 if (isEditableText) {
-                                    openSignatureModal(item.no); 
+                                    openSignatureModal(item.uid); 
                                 } else {
-                                    openDeliveryLocationModal(item.no);
+                                    openDeliveryLocationModal(item.uid);
                                 }
                             }
                         }
@@ -1191,7 +1191,7 @@ const sendCompletionNotification = (item) => {
                     case 'swap-name':
                         {
                             triggerVibration(); // <-- [추가]
-                            const itemIndex = deliveryItems.findIndex(i => i.no === itemNo);
+                            const itemIndex = deliveryItems.findIndex(i => i.uid === itemNo);
                             if (itemIndex > -1) {
                                 const item = deliveryItems[itemIndex];
                                 if (typeof item.receiverNameKoreanOriginal === 'undefined') {
@@ -1229,20 +1229,20 @@ const sendCompletionNotification = (item) => {
                         break;
                     case 'revert-delivery':
                         triggerVibration(); // <-- [추가]
-                        openConfirmationModal(`${itemNo}번 항목을 '배송중' 상태로 되돌리시겠습니까?`, () => {
+                        openConfirmationModal(`${labelOf(itemNo)}번 항목을 '배송중' 상태로 되돌리시겠습니까?`, () => {
                             handleStatusChange(itemNo, '배송중');
-                            showToastMessage(`${itemNo}번 항목이 되돌려졌습니다.`);
+                            showToastMessage(`${labelOf(itemNo)}번 항목이 되돌려졌습니다.`);
                         });
                         break;
                     case 'identity-verification':
-                        openConfirmationModal(`${itemNo}번 항목을 '본인전달'로 완료 처리하시겠습니까?`, () => {
+                        openConfirmationModal(`${labelOf(itemNo)}번 항목을 '본인전달'로 완료 처리하시겠습니까?`, () => {
                             copyHawbOnComplete(itemNo);
                             const currentTime = new Date().toLocaleString('ko-KR', dateTimeFormatOptions);
                             handleStatusChange(itemNo, '완료', currentTime, '본인전달', '신분증');
                             sortItemsByDistanceSilent();
                             
                             // ▼▼▼ [추가] 웹훅 전송 ▼▼▼
-                            const updatedItem = deliveryItems.find(i => i.no === itemNo);
+                            const updatedItem = deliveryItems.find(i => i.uid === itemNo);
                             if (updatedItem) sendWebhook(updatedItem);
                         });
                         break;
@@ -1645,10 +1645,6 @@ const getCleanPhoneNumber = (phoneNumber) => {
                 showMessage('순번과 주소는 필수 입력 항목입니다.');
                 return;
             }
-            if (deliveryItems.some(item => item.no === no)) {
-                showMessage(`순번 ${no}번은 이미 존재합니다. 다른 번호를 사용해주세요.`);
-                return;
-            }
 
             // 3. 주소를 기본 주소와 상세 주소로 분리 (쉼표 기준)
             const addressParts = fullAddress.split(',');
@@ -1721,7 +1717,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
 
         const openDeliveryLocationModal = (itemNo) => {
             currentLocationEditItemNo = itemNo;
-            const item = deliveryItems.find(i => i.no === itemNo);
+            const item = deliveryItems.find(i => i.uid === itemNo);
             if (!item) return;
 
             deliveryLocationTitle.textContent = `${item.no}번 배송 위치 선택`;
@@ -1793,14 +1789,14 @@ const getCleanPhoneNumber = (phoneNumber) => {
         };
 
         const openPhoneEditModal = (itemNo) => {
-            const item = deliveryItems.find(i => i.no === itemNo);
+            const item = deliveryItems.find(i => i.uid === itemNo);
             if (!item) return;
 
             const onOk = () => {
                 const phoneInput = document.getElementById('phone-edit-input');
                 if (!phoneInput) return;
                 const newPhoneNumber = phoneInput.value;
-                const itemIndex = deliveryItems.findIndex(i => i.no === itemNo);
+                const itemIndex = deliveryItems.findIndex(i => i.uid === itemNo);
                 if (itemIndex > -1) {
                     deliveryItems[itemIndex].receiverTelephoneNo = newPhoneNumber;
                     saveDeliveryItemsToLocalStorage();
@@ -1847,7 +1843,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
             }
         };
         const openTimeEditModal = (itemNo) => {
-            const item = deliveryItems.find(i => i.no === itemNo);
+            const item = deliveryItems.find(i => i.uid === itemNo);
             if (!item || !item.deliveryCompletionTime) return;
 
             const currentTime = item.deliveryCompletionTime.split(' ')[3].substring(0, 5);
@@ -1869,7 +1865,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
                 const newTime = timeInput.value;
 
                 if (newTime) {
-                    const itemIndex = deliveryItems.findIndex(i => i.no === itemNo);
+                    const itemIndex = deliveryItems.findIndex(i => i.uid === itemNo);
                     if (itemIndex > -1) {
                         const originalDateTime = deliveryItems[itemIndex].deliveryCompletionTime;
                         const datePart = originalDateTime.split(' ').slice(0, 3).join(' ');
@@ -1909,7 +1905,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
             }
 
             if (currentSignatureItemNo !== null) {
-                const item = deliveryItems.find(i => i.no === currentSignatureItemNo);
+                const item = deliveryItems.find(i => i.uid === currentSignatureItemNo);
                 if (item) {
                     let completionTime = null;
                     let completionType = item.completionType;
@@ -1921,13 +1917,13 @@ const getCleanPhoneNumber = (phoneNumber) => {
                     }
                     
                     if (item.completionType === '본인전달') {
-                        deliveryItems = deliveryItems.map(i => i.no === currentSignatureItemNo ? { ...i, receiverNameKorean: signatureText } : i);
+                        deliveryItems = deliveryItems.map(i => i.uid === currentSignatureItemNo ? { ...i, receiverNameKorean: signatureText } : i);
                     }
 
                     handleStatusChange(currentSignatureItemNo, '완료', completionTime, completionType, signatureText);
                     
                     // ▼▼▼ [추가] 웹훅 전송 ▼▼▼
-                    const updatedItem = deliveryItems.find(i => i.no === currentSignatureItemNo);
+                    const updatedItem = deliveryItems.find(i => i.uid === currentSignatureItemNo);
                     if (updatedItem) sendWebhook(updatedItem);
                 }
                 sortItemsByDistanceSilent();
@@ -1936,7 +1932,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
         };
 
         const openCompletionOptionsModal = (itemNo) => {
-            completionOptionsTitle.textContent = `${itemNo}번 완료 옵션 선택`;
+            completionOptionsTitle.textContent = `${labelOf(itemNo)}번 완료 옵션 선택`;
             completionOptionsList.innerHTML = '';
 
             const options = [
@@ -1994,7 +1990,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
 
         const openSmartEditModal = (itemNo) => {
             currentEditItemNo = itemNo;
-            const item = deliveryItems.find(i => i.no === itemNo);
+            const item = deliveryItems.find(i => i.uid === itemNo);
             if (!item) { showMessage('카드 정보를 찾을 수 없습니다.'); return; }
             
             // '수정 행위' 자체를 추적하는 변수 선언
@@ -2137,7 +2133,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
             });
 
             newRevertBtn.addEventListener('click', () => {
-                const item = deliveryItems.find(i => i.no === currentEditItemNo);
+                const item = deliveryItems.find(i => i.uid === currentEditItemNo);
                 if (item) {
                     const currentTextarea = document.getElementById('editable-address-input');
                     const originalBase = typeof item.ai_base_address !== 'undefined' ? item.ai_base_address : item.baseAddress;
@@ -2230,7 +2226,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
             
             showLoadingMessage('주소 검증 중...');
 
-            const itemIndex = deliveryItems.findIndex(item => item.no === currentEditItemNo);
+            const itemIndex = deliveryItems.findIndex(item => item.uid === currentEditItemNo);
             if (itemIndex === -1) {
                 closeConfirmationModal();
                 showMessage('오류: 수정할 카드를 찾을 수 없습니다.');
@@ -2291,14 +2287,37 @@ const getCleanPhoneNumber = (phoneNumber) => {
         cancelSignatureBtn.addEventListener('click', closeSignatureModal);
         saveSignatureBtn.addEventListener('click', saveSignature);
 
+        // 카드마다 고유 ID(uid) 부여. 순번(no)은 중복될 수 있으므로 카드 식별에는 uid를 사용
+        const ensureUids = () => {
+            const used = new Set();
+            let next = Math.max(0, ...deliveryItems.map(i => Number(i.uid) || 0)) + 1;
+            deliveryItems.forEach(i => {
+                if (!Number.isInteger(i.uid) || used.has(i.uid)) i.uid = next++;
+                used.add(i.uid);
+            });
+        };
+        const labelOf = (uid) => deliveryItems.find(i => i.uid === uid)?.no ?? '';
+
+        // 스캔/CSV 결과가 갱신할 기존 카드 찾기: 순번과 송장번호가 모두 같아야 같은 카드
+        const normalizeHawb = (v) => String(v || '').replace(/[\s-]/g, '').toLowerCase();
+        const findCardToUpdate = (card) => {
+            const sameNo = deliveryItems.map((item, index) => ({ item, index })).filter(x => x.item.no === card.no);
+            const hawb = normalizeHawb(card.hawbNo);
+            let found = sameNo.find(x => normalizeHawb(x.item.hawbNo) === hawb);
+            if (!found && hawb) found = sameNo.find(x => !normalizeHawb(x.item.hawbNo));
+            if (!found && !hawb && sameNo.length === 1) found = sameNo[0];
+            return found ? found.index : -1;
+        };
+
         const saveDeliveryItemsToLocalStorage = () => {
+            ensureUids();
             localStorage.setItem('deliveryItems', JSON.stringify(deliveryItems));
             localStorage.setItem('filterScrollPositions', JSON.stringify(filterScrollPositions));
         };
 
         // ▼▼▼ [수정] 송장번호 복사 헬퍼 함수 추가 및 handleStatusChange 원상 복구 ▼▼▼
         const copyHawbOnComplete = (itemNo) => {
-            const item = deliveryItems.find(i => i.no === itemNo);
+            const item = deliveryItems.find(i => i.uid === itemNo);
             if (item && item.hawbNo) {
                 navigator.clipboard.writeText(item.hawbNo).then(() => {
                     showToastMessage(`송장번호 ${item.hawbNo} 복사 완료`);
@@ -2342,7 +2361,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
 
         const handleStatusChange = (itemNo, newStatus, completionTime = null, completionType = null, completionDetail = null) => {
             deliveryItems = deliveryItems.map(item => {
-                if (item.no === itemNo) {
+                if (item.uid === itemNo) {
                     const updatedItem = { ...item, status: newStatus, isHawbConfirmed: newStatus !== '배송전' };
                     if (completionTime !== null) updatedItem.deliveryCompletionTime = completionTime;
                     if (completionType !== null) updatedItem.completionType = completionType;
@@ -2358,10 +2377,10 @@ const getCleanPhoneNumber = (phoneNumber) => {
         // ▲▲▲ [수정 끝] ▲▲▲
 
         const handleCheckboxToggleAndResetSearch = async (itemNo, newCheckboxState) => {
-            const checkbox = document.querySelector(`input[data-action="toggle-hawb-confirm"][data-no="${itemNo}"]`);
+            const checkbox = document.querySelector(`input[data-action="toggle-hawb-confirm"][data-uid="${itemNo}"]`);
             if (!checkbox) return;
 
-            const itemIndex = deliveryItems.findIndex(item => item.no === itemNo);
+            const itemIndex = deliveryItems.findIndex(item => item.uid === itemNo);
             if (itemIndex === -1) return;
 
             if (newCheckboxState) {
@@ -2386,13 +2405,13 @@ const getCleanPhoneNumber = (phoneNumber) => {
                         const coords = await getCoordsFromAddress(deliveryItems[itemIndex].baseAddress);
                         deliveryItems[itemIndex].addressLocation = coords;
                         saveDeliveryItemsToLocalStorage();
-                        showToastMessage(`${itemNo}번 체크인 완료 (좌표 저장 성공)`);
+                        showToastMessage(`${labelOf(itemNo)}번 체크인 완료 (좌표 저장 성공)`);
                     } catch (error) {
-                        console.error(`좌표 획득 실패 (항목 ${itemNo}):`, error.message);
-                        showToastMessage(`${itemNo}번 체크인 완료 (좌표 저장 실패)`, 2500);
+                        console.error(`좌표 획득 실패 (항목 ${labelOf(itemNo)}):`, error.message);
+                        showToastMessage(`${labelOf(itemNo)}번 체크인 완료 (좌표 저장 실패)`, 2500);
                     }
                 } else {
-                    showToastMessage(`${itemNo}번 체크인 완료 (좌표 이미 존재)`);
+                    showToastMessage(`${labelOf(itemNo)}번 체크인 완료 (좌표 이미 존재)`);
                 }
 
             } else {
@@ -2443,6 +2462,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
         };
         
         const renderDeliveryCards = (currentFilter, animationClass = '') => {
+            ensureUids();
     if (currentFilter === '배송준비') { deliveryCardsContainer.innerHTML = ''; return; }
 
     let baseData = currentFilter !== '전체'
@@ -2497,13 +2517,13 @@ const getCleanPhoneNumber = (phoneNumber) => {
 
         const detailsHtml = `
         <div class="flex items-start space-x-2.5">
-                <button data-action="open-map" data-no="${data.no}" class="map-icon-button rounded-full flex items-center justify-center ${mapButtonClass} ${isMapButtonActive ? '' : 'opacity-50 cursor-not-allowed'}" ${isMapButtonActive ? '' : 'disabled'}>
+                <button data-action="open-map" data-uid="${data.uid}" class="map-icon-button rounded-full flex items-center justify-center ${mapButtonClass} ${isMapButtonActive ? '' : 'opacity-50 cursor-not-allowed'}" ${isMapButtonActive ? '' : 'disabled'}>
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22a1 1 0 0 1-1-1v-4a1 1 0 0 1 .445-.832l3-2a1 1 0 0 1 1.11 0l3 2A1 1 0 0 1 22 17v4a1 1 0 0 1-1 1z"/><path d="M18 10a8 8 0 0 0-16 0c0 4.993 5.539 10.193 7.399 11.799a1 1 0 0 0 .601.2"/><path d="M18 22v-3"/><circle cx="10" cy="10" r="3"/></svg>
                 </button>
                 <div class="pt-0.5">
                     <!-- ▼▼▼ [수정된 부분] p 태그 클래스에 ${specialClass} 적용 ▼▼▼ -->
                     <p class="text-base font-semibold ${currentFilter !== '배송중' ? 'cursor-pointer' : ''} ${data.isAddressValidated === false ? 'text-red-500 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'} ${specialClass}"
-                       ${currentFilter !== '배송중' ? `data-action="open-smart-edit" data-no="${data.no}"` : ''}>
+                       ${currentFilter !== '배송중' ? `data-action="open-smart-edit" data-uid="${data.uid}"` : ''}>
                         ${fullAddress.trim() ? fullAddress : '<span class="text-red-500 dark:text-red-400 cursor-pointer underline font-medium">[주소 없음 (터치하여 입력)]</span>'}
                     </p>
                     <!-- ▲▲▲ [수정 끝] ▲▲▲ -->
@@ -2526,7 +2546,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
                 <div>
                     <div class="flex items-center space-x-2">
                         <p class="text-base text-blue-600 dark:text-blue-400 font-semibold">${data.receiverNameKorean || 'N/A'}</p>
-                        <button data-action="swap-name" data-no="${data.no}" class="p-1 text-gray-400 dark:text-gray-500 rounded-full">
+                        <button data-action="swap-name" data-uid="${data.uid}" class="p-1 text-gray-400 dark:text-gray-500 rounded-full">
                             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
                         </button>
                     </div>
@@ -2539,14 +2559,14 @@ const getCleanPhoneNumber = (phoneNumber) => {
                 </div>
                 <div class="flex items-center space-x-2">
                     <span class="text-base font-semibold cursor-pointer ${isPhoneNumberInvalid || !data.receiverTelephoneNo ? 'text-red-500 dark:text-red-400 underline' : 'text-blue-600 dark:text-blue-400'}"
-                          data-action="edit-phone" data-no="${data.no}">
+                          data-action="edit-phone" data-uid="${data.uid}">
                         ${data.receiverTelephoneNo ? formatPhoneNumberForDisplay(data.receiverTelephoneNo) : '[번호 없음 (터치하여 입력)]'}
                     </span>
                     <a href="tel:${getCleanPhoneNumber(data.receiverTelephoneNo)}" class="px-3 py-1.5 rounded-full bg-transparent text-orange-500 border border-orange-500 hover:bg-orange-100 dark:text-orange-400 dark:border-orange-400 dark:hover:bg-orange-900/30 ${!data.receiverTelephoneNo ? 'hidden' : ''}">전화</a>
                     <a href="sms:${getCleanPhoneNumber(data.receiverTelephoneNo)}" class="px-3 py-1.5 rounded-full bg-transparent text-blue-500 border border-blue-500 hover:bg-blue-100 dark:text-blue-400 dark:border-blue-400 dark:hover:bg-blue-900/30 ${!data.receiverTelephoneNo ? 'hidden' : ''}">문자</a>
                 </div>
             </div>
-            ${data.status === '완료' ? `<div class="mt-4 pt-4 border-t border-gray-200 dark:border-gray-600 flex justify-center"><button data-action="revert-delivery" data-no="${data.no}" class="px-4 py-2 rounded-md bg-red-500 text-white text-sm font-medium">되돌리기</button></div>` : ''}
+            ${data.status === '완료' ? `<div class="mt-4 pt-4 border-t border-gray-200 dark:border-gray-600 flex justify-center"><button data-action="revert-delivery" data-uid="${data.uid}" class="px-4 py-2 rounded-md bg-red-500 text-white text-sm font-medium">되돌리기</button></div>` : ''}
         `;
 
         if (showCompletedCard) {
@@ -2556,31 +2576,31 @@ const getCleanPhoneNumber = (phoneNumber) => {
             const completionDisplayHtml = data.completionType === '서명' && data.completionDetail 
                 ? `<span class="text-lg font-semibold text-gray-800 dark:text-gray-200 p-1 border border-dashed border-gray-400 dark:border-gray-500 rounded-md bg-gray-50 dark:bg-gray-600 inline-block">${data.completionDetail}</span>`
                 : (isEditableText || isSelectableLocation)
-                    ? `<span data-action="edit-completion-detail" data-no="${data.no}" class="text-lg font-semibold text-gray-800 dark:text-gray-200 cursor-pointer">${data.completionType === '본인전달' ? (data.receiverNameKorean || '') : data.completionDetail}</span>`
+                    ? `<span data-action="edit-completion-detail" data-uid="${data.uid}" class="text-lg font-semibold text-gray-800 dark:text-gray-200 cursor-pointer">${data.completionType === '본인전달' ? (data.receiverNameKorean || '') : data.completionDetail}</span>`
                     : `<span class="text-lg font-semibold text-gray-800 dark:text-gray-200">${data.completionDetail || data.completionType}</span>`;
 
             return `
-                <div class="${cardClasses} p-4 mb-4" data-no="${data.no}">
+                <div class="${cardClasses} p-4 mb-4" data-uid="${data.uid}">
                     <div class="flex justify-between items-center">
                         <div class="text-xl font-semibold text-gray-700 dark:text-gray-300 text-left flex items-center ${data.isStruckThrough ? 'completed-strikethrough' : ''}">
-                            <span data-action="copy-completion" data-no="${data.no}" class="text-red-500 dark:text-red-400 text-2xl mr-4 cursor-pointer">${data.no}</span>
+                            <span data-action="copy-completion" data-uid="${data.uid}" class="text-red-500 dark:text-red-400 text-2xl mr-4 cursor-pointer">${data.no}</span>
                             ${completionDisplayHtml}
-                            <span data-action="edit-completion-time" data-no="${data.no}" class="ml-2 cursor-pointer">${formatCompletionTime(data.deliveryCompletionTime)}</span>
+                            <span data-action="edit-completion-time" data-uid="${data.uid}" class="ml-2 cursor-pointer">${formatCompletionTime(data.deliveryCompletionTime)}</span>
                         </div>
-                        <button data-action="toggle-details" data-no="${data.no}" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-600 flex-shrink-0">
+                        <button data-action="toggle-details" data-uid="${data.uid}" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-600 flex-shrink-0">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-600 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
                             </svg>
                         </button>
                     </div>
-                    <div class="space-y-3 mt-4 pt-4 border-t border-gray-300 dark:border-gray-500" data-details-container="${data.no}" style="display:none;">
+                    <div class="space-y-3 mt-4 pt-4 border-t border-gray-300 dark:border-gray-500" data-details-container="${data.uid}" style="display:none;">
                         ${detailsHtml}
                     </div>
                 </div>
             `;
         } else {
             return `
-                <div class="${cardClasses} p-6 mb-4" data-no="${data.no}">
+                <div class="${cardClasses} p-6 mb-4" data-uid="${data.uid}">
                     <div class="flex justify-between items-start mb-4 pb-2 border-b ${headerBorder}">
                         <div class="flex justify-between items-start w-full">
                             <div class="flex items-start space-x-4">
@@ -2589,22 +2609,22 @@ const getCleanPhoneNumber = (phoneNumber) => {
                                     ${distanceInfo}
                                 </div>
                                 <div class="pt-1.5">
-                                    <span data-action="copy-hawb" data-hawb-no="${data.hawbNo}" data-no="${data.no}" class="text-base font-bold text-gray-600 dark:text-gray-300 whitespace-nowrap">${highlightHawbNo(data.hawbNo, searchTerm)}</span>
+                                    <span data-action="copy-hawb" data-hawb-no="${data.hawbNo}" data-uid="${data.uid}" class="text-base font-bold text-gray-600 dark:text-gray-300 whitespace-nowrap">${highlightHawbNo(data.hawbNo, searchTerm)}</span>
                                 </div>
                             </div>
                             <div class="pt-1.5">
-                                <input type="checkbox" data-action="toggle-hawb-confirm" data-no="${data.no}" ${data.isHawbConfirmed ? 'checked' : ''} class="form-checkbox h-4 w-4 text-blue-600 border-gray-300 dark:border-gray-500 rounded ml-2"/>
+                                <input type="checkbox" data-action="toggle-hawb-confirm" data-uid="${data.uid}" ${data.isHawbConfirmed ? 'checked' : ''} class="form-checkbox h-4 w-4 text-blue-600 border-gray-300 dark:border-gray-500 rounded ml-2"/>
                             </div>
                         </div>
                     </div>
-                    <div class="space-y-3" data-details-container="${data.no}">
+                    <div class="space-y-3" data-details-container="${data.uid}">
                         ${detailsHtml}
                     </div>
                     ${showInProgressButtons ? `
                         <div class="mt-4 pt-4 border-t ${actionBorder} flex justify-between space-x-2 w-full">
-                            <button data-action="identity-verification" data-no="${data.no}" class="flex-1 px-3 py-2 rounded-lg bg-green-500 text-white text-sm font-semibold hover:bg-green-600 transition-colors">본인전달</button>
-                            <button data-action="open-location-modal" data-no="${data.no}" class="flex-1 px-3 py-2 rounded-lg bg-purple-500 text-white text-sm font-semibold hover:bg-purple-600 transition-colors">배송위치</button>
-                            <button data-action="sign-delivery" data-no="${data.no}" class="flex-1 px-3 py-2 rounded-lg bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600 transition-colors">직접입력</button>
+                            <button data-action="identity-verification" data-uid="${data.uid}" class="flex-1 px-3 py-2 rounded-lg bg-green-500 text-white text-sm font-semibold hover:bg-green-600 transition-colors">본인전달</button>
+                            <button data-action="open-location-modal" data-uid="${data.uid}" class="flex-1 px-3 py-2 rounded-lg bg-purple-500 text-white text-sm font-semibold hover:bg-purple-600 transition-colors">배송위치</button>
+                            <button data-action="sign-delivery" data-uid="${data.uid}" class="flex-1 px-3 py-2 rounded-lg bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600 transition-colors">직접입력</button>
                         </div>
                     ` : ''}
                 </div>
@@ -3055,7 +3075,7 @@ if (!tempApiKeyForLocalTest) {
                             geminiItem.detailAddressKorean = validationResult.detailAddress;
                             geminiItem.isAddressValidated = validationResult.validated;
 
-                            tempMergedResults.set(no, geminiItem);
+                            tempMergedResults.set(`${no}|${normalizeHawb(geminiItem.hawbNo)}`, geminiItem);
                         }
                     } catch (error) {
                         if (isScanCancelled) return;
@@ -3107,9 +3127,9 @@ if (!tempApiKeyForLocalTest) {
             }));
             
             finalItems.forEach(newItem => {
-                const existingItemIndex = deliveryItems.findIndex(item => item.no === newItem.no);
+                const existingItemIndex = findCardToUpdate(newItem);
                 if (existingItemIndex > -1) {
-                    deliveryItems[existingItemIndex] = { ...deliveryItems[existingItemIndex], ...newItem };
+                    deliveryItems[existingItemIndex] = { ...deliveryItems[existingItemIndex], ...newItem, hawbNo: newItem.hawbNo || deliveryItems[existingItemIndex].hawbNo };
                     updateCount++;
                 } else {
                     deliveryItems.push(newItem);
@@ -3429,7 +3449,7 @@ if (!tempApiKeyForLocalTest) {
                     }
 
                     const itemNo = currentLocationEditItemNo;
-                    const currentItem = deliveryItems.find(i => i.no === itemNo);
+                    const currentItem = deliveryItems.find(i => i.uid === itemNo);
                     if (!currentItem) return;
 
                     const isNewCompletion = currentItem.status !== '완료';
@@ -3442,10 +3462,10 @@ if (!tempApiKeyForLocalTest) {
                     handleStatusChange(itemNo, '완료', completionTime, location, location);
 
                     sortItemsByDistanceSilent();
-                    showToastMessage(`${itemNo}번: ${location} 완료`);
+                    showToastMessage(`${labelOf(itemNo)}번: ${location} 완료`);
 
                     if (isNewCompletion) {
-                        const updatedItem = deliveryItems.find(i => i.no === itemNo);
+                        const updatedItem = deliveryItems.find(i => i.uid === itemNo);
                         if (updatedItem) {
                             sendCompletionNotification(updatedItem);
                             
@@ -3728,16 +3748,18 @@ if (!tempApiKeyForLocalTest) {
                             numberJumpList.innerHTML = '<p class="text-gray-500 dark:text-gray-400 col-span-5 text-center">카드가 없습니다.</p>';
                         } else {
                             const maxNo = Math.max(0, ...deliveryItems.map(item => item.no));
-                            const itemsMap = new Map(deliveryItems.map(item => [item.no, item.status]));
+                            const itemsMap = new Map();
+                            deliveryItems.forEach(item => { if (itemsMap.get(item.no) !== '배송중') itemsMap.set(item.no, item.status); });
                             for (let i = 1; i <= maxNo; i++) {
                                 const status = itemsMap.get(i);
                                 const btn = document.createElement('div');
                                 btn.textContent = i;
                                 if (status === '배송중') {
                                     btn.className = 'number-jump-item active';
-                                    btn.dataset.no = i;
+                                    btn.dataset.uid = i;
                                     btn.onclick = () => {
-                                        const targetCard = document.querySelector(`[data-no="${i}"]`);
+                                        const first = deliveryItems.find(item => item.no === i && item.status === '배송중');
+                                        const targetCard = first && document.querySelector(`[data-uid="${first.uid}"]`);
                                         if (targetCard) targetCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
                                         numberJumpModal.style.display = 'none';
                                     };
@@ -3944,9 +3966,9 @@ if (!tempApiKeyForLocalTest) {
                                     isAddressValidated: validation.validated
                                 };
 
-                                const existingIndex = deliveryItems.findIndex(i => i.no === no);
+                                const existingIndex = findCardToUpdate(newCard);
                                 if (existingIndex > -1) {
-                                    deliveryItems[existingIndex] = { ...deliveryItems[existingIndex], ...newCard };
+                                    deliveryItems[existingIndex] = { ...deliveryItems[existingIndex], ...newCard, hawbNo: newCard.hawbNo || deliveryItems[existingIndex].hawbNo };
                                     updateCount++;
                                 } else {
                                     deliveryItems.push(newCard);
