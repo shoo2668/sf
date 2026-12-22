@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>배송 시트</title>
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link rel="manifest" href="manifest.json">
@@ -305,6 +305,9 @@ html.dark .special-addr-bg {
         .number-jump-item.inactive { background-color: #f3f4f6; color: #9ca3af; cursor: not-allowed; }
         html.dark .number-jump-item.inactive { background-color: #374151; color: #6b7280; }
         .number-jump-item.placeholder { background-color: transparent; }
+        /* 네비바 뒤까지 화면을 펼칠 때 하단 요소가 가리지 않도록 여백 확보 */
+        #main-content-wrapper, #search-bar-container, #action-bar-container { padding-bottom: env(safe-area-inset-bottom, 0px); }
+        #toast-container { bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important; }
         .bottom-bar { position: fixed; bottom: 0; left: 0; width: 100vw; z-index: 46; transition: transform 0.3s ease-out; background-color: rgba(255, 255, 255, 0.9); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid #e5e7eb; }
         html.dark .bottom-bar { background-color: rgba(31, 41, 55, 0.8); border-top-color: #4b5563; }
         .bottom-bar.hidden { transform: translateY(100%); }
@@ -1036,8 +1039,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.3 BETA";
-            const changelog = "하단 네비바 흰색 표시 재수정";
+            const version = "2.0.4 BETA";
+            const changelog = "네비바가 주간/야간 배경색을 따라가도록 수정";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
