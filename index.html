@@ -1072,8 +1072,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.6 BETA";
-            const changelog = "화면 항상 켜기 설정 추가";
+            const version = "2.0.7 BETA";
+            const changelog = "완료 카드 순번을 누르면 송장번호 복사";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -1188,19 +1188,15 @@ const sendCompletionNotification = (item) => {
                 switch (action) {
                     case 'copy-completion':
                         {
-                            triggerVibration(); // <-- [추가]
+                            triggerVibration();
                             const item = deliveryItems.find(i => i.uid === itemNo);
-                            if (item) {
-                                const completionText = item.completionType === '본인전달'
-                                    ? (item.receiverNameKorean || '')
-                                    : (item.completionDetail || item.completionType || '');
-                                const timeText = formatCompletionTime(item.deliveryCompletionTime);
-                                const textToCopy = `${item.no} - ${completionText} [${timeText}]`;
-                                
-                                navigator.clipboard.writeText(textToCopy).then(() => {
-                                    showToastMessage(`'${textToCopy}' 복사 완료`);
+                            if (!item || !item.hawbNo) {
+                                showToastMessage('복사할 송장번호가 없습니다.');
+                            } else {
+                                navigator.clipboard.writeText(item.hawbNo).then(() => {
+                                    showToastMessage(`송장번호 ${item.hawbNo} 복사 완료`);
                                 }).catch(err => {
-                                    console.error('클립보드 복사 실패:', err);
+                                    console.error('송장번호 복사 실패:', err);
                                     showMessage('클립보드 복사에 실패했습니다.');
                                 });
                             }
