@@ -1072,8 +1072,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.7 BETA";
-            const changelog = "완료 카드 순번을 누르면 송장번호 복사";
+            const version = "2.0.8 BETA";
+            const changelog = "송장번호 길게 눌러 수정 기능 추가";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3478,6 +3478,115 @@ if (!tempApiKeyForLocalTest) {
                 sync();
             };
             setupWakeLock();
+            // 송장번호 길게 누르기 -> 수정창 (짧게 누르면 기존처럼 복사)
+            const setupHawbEdit = () => {
+                const container = document.getElementById('delivery-cards-container');
+                let timer = null;
+                let start = null;
+                let suppressUntil = 0;
+
+                const openEditor = (uid) => {
+                    const item = deliveryItems.find(i => i.uid === uid);
+                    if (!item) return;
+                    const oldNo = item.hawbNo || '';
+                    const modal = document.createElement('div');
+                    modal.id = 'edit-hawb-modal';
+                    modal.style.cssText = 'position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:rgba(0,0,0,.5)';
+                    modal.innerHTML = `
+                        <div class="w-full max-w-xs rounded-xl p-4 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100">
+                            <h3 class="text-base font-semibold" data-role="title"></h3>
+                            <p class="text-sm text-gray-500 dark:text-gray-400 my-2 break-all" data-role="info"></p>
+                            <div class="flex gap-2" data-role="row">
+                                <input type="text" autocomplete="off" autocapitalize="characters" class="flex-1 min-w-0 px-2 py-2 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700">
+                                <button type="button" data-role="clear" aria-label="전체 지우기" class="px-3 rounded-md border border-gray-300 dark:border-gray-600">✕</button>
+                            </div>
+                            <p class="text-xs text-red-500 mt-1 break-all" data-role="warn"></p>
+                            <div class="flex gap-2 mt-3">
+                                <button type="button" data-role="cancel" class="flex-1 py-2 rounded-md bg-gray-200 dark:bg-gray-700">취소</button>
+                                <button type="button" data-role="ok" class="flex-1 py-2 rounded-md bg-blue-600 text-white">저장</button>
+                            </div>
+                        </div>`;
+                    document.body.appendChild(modal);
+                    const $ = (role) => modal.querySelector(`[data-role="${role}"]`);
+                    const input = modal.querySelector('input');
+                    let confirming = null;
+
+                    $('title').textContent = `${item.no}번 송장번호 수정`;
+                    $('info').textContent = `현재: ${oldNo || '(없음)'}`;
+                    input.value = oldNo;
+
+                    const validate = () => {
+                        const empty = !input.value.trim();
+                        $('ok').disabled = empty;
+                        $('ok').style.opacity = empty ? '0.4' : '1';
+                        $('warn').textContent = empty ? '송장번호를 입력하세요.' : '';
+                    };
+                    input.addEventListener('input', validate);
+                    $('clear').addEventListener('click', () => { input.value = ''; input.focus(); validate(); });
+                    $('cancel').addEventListener('click', () => modal.remove());
+                    $('ok').addEventListener('click', () => {
+                        if (!confirming) {
+                            const newNo = input.value.replace(/\s/g, '');
+                            if (!newNo) return;
+                            if (newNo === oldNo) { modal.remove(); return; }
+                            confirming = newNo;
+                            const same = deliveryItems.filter(i => i.uid !== uid && normalizeHawb(i.hawbNo) === normalizeHawb(newNo));
+                            $('info').textContent = `${oldNo || '(없음)'} → ${newNo}`;
+                            $('row').style.display = 'none';
+                            $('warn').textContent = same.length ? `주의: ${same.map(i => i.no + '번').join(', ')} 카드와 번호가 같습니다.` : '';
+                            $('ok').textContent = '변경';
+                            return;
+                        }
+                        const current = deliveryItems.find(i => i.uid === uid);
+                        if (current) {
+                            current.hawbNo = confirming;
+                            saveDeliveryItemsToLocalStorage();
+                            renderDeliveryCards(activeFilter);
+                            showToastMessage('송장번호를 수정했습니다.');
+                        }
+                        modal.remove();
+                    });
+
+                    validate();
+                    input.focus();
+                    input.setSelectionRange(input.value.length, input.value.length);
+                };
+
+                const cancel = () => { clearTimeout(timer); timer = null; };
+                container.addEventListener('pointerdown', (event) => {
+                    const span = event.target.closest('span[data-action="copy-hawb"]');
+                    if (!span) return;
+                    cancel();
+                    suppressUntil = 0;
+                    start = { x: event.clientX, y: event.clientY };
+                    const uid = Number(span.dataset.uid);
+                    timer = setTimeout(() => {
+                        suppressUntil = Infinity;
+                        triggerVibration();
+                        openEditor(uid);
+                    }, 600);
+                });
+                container.addEventListener('pointermove', (event) => {
+                    if (timer && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancel();
+                });
+                // 길게 누른 뒤 손을 뗄 때 생기는 클릭(복사, 창 버튼 눌림)은 무시
+                const release = () => {
+                    cancel();
+                    if (suppressUntil === Infinity) suppressUntil = Date.now() + 400;
+                };
+                document.addEventListener('pointerup', release, true);
+                document.addEventListener('pointercancel', release, true);
+                document.addEventListener('click', (event) => {
+                    if (Date.now() < suppressUntil) { event.preventDefault(); event.stopPropagation(); }
+                }, true);
+                container.addEventListener('contextmenu', (event) => {
+                    if (event.target.closest('span[data-action="copy-hawb"]')) event.preventDefault();
+                });
+                const style = document.createElement('style');
+                style.textContent = 'span[data-action="copy-hawb"] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }';
+                document.head.appendChild(style);
+            };
+            setupHawbEdit();
             setVersionInfo();
             setupDelegatedEventListeners();
 
