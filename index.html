@@ -456,6 +456,18 @@ html.dark .special-addr-bg {
                         </div>
                         <hr class="my-4 border-gray-200 dark:border-gray-700">
 
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <h3 class="setting-section-title !mb-0">화면 항상 켜기</h3>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" id="wake-lock-toggle" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-gray-300 dark:bg-gray-600 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                                </label>
+                            </div>
+                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">앱이 화면에 보이는 동안 꺼지지 않음</p>
+                        </div>
+                        <hr class="my-4 border-gray-200 dark:border-gray-700">
+
                         <!-- 데이터 관리 항목 -->
                         <div class="flex items-center justify-between">
                             <h3 class="setting-section-title !mb-0">데이터 관리</h3>
@@ -1060,8 +1072,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.5 BETA";
-            const changelog = "위치 자동 갱신 추가 + 체크인 좌표가 다른 카드에 저장되는 문제 수정";
+            const version = "2.0.6 BETA";
+            const changelog = "화면 항상 켜기 설정 추가";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3428,6 +3440,48 @@ if (!tempApiKeyForLocalTest) {
                 }, 1000);
             };
             setupAutoLocationRefresh();
+            // 화면 항상 켜기: 다른 앱에 다녀오면 잠금이 풀리므로 돌아올 때 다시 요청
+            const setupWakeLock = () => {
+                const toggle = document.getElementById('wake-lock-toggle');
+                if (!('wakeLock' in navigator)) {
+                    toggle.disabled = true;
+                    return;
+                }
+                toggle.checked = localStorage.getItem('keepScreenOn') === 'true';
+
+                let lock = null;
+                let pending = false;
+
+                const sync = async () => {
+                    if (!toggle.checked) {
+                        if (lock) await lock.release();
+                        lock = null;
+                        return;
+                    }
+                    if (pending || (lock && !lock.released) || document.visibilityState !== 'visible') return;
+                    pending = true;
+                    try {
+                        lock = await navigator.wakeLock.request('screen');
+                    } catch (error) {
+                        console.log('화면 켜짐 유지 실패:', error.message);
+                        showToastMessage('화면 켜짐 유지를 적용하지 못했습니다. 절전 모드를 확인하세요.', 2500);
+                    } finally {
+                        pending = false;
+                    }
+                    // 요청하는 사이에 스위치를 껐으면 바로 해제
+                    if (!toggle.checked && lock) { await lock.release(); lock = null; }
+                };
+
+                toggle.addEventListener('change', () => {
+                    localStorage.setItem('keepScreenOn', toggle.checked);
+                    sync();
+                });
+                document.addEventListener('visibilitychange', sync);
+                // 화면에 보이는데 풀린 경우 다음 터치 때 다시 요청
+                document.addEventListener('pointerdown', () => { if (toggle.checked) sync(); }, { capture: true, passive: true });
+                sync();
+            };
+            setupWakeLock();
             setVersionInfo();
             setupDelegatedEventListeners();
 
