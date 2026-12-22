@@ -435,6 +435,27 @@ html.dark .special-addr-bg {
                         <!-- 구분선 -->
                         <hr class="my-4 border-gray-200 dark:border-gray-700">
 
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <h3 class="setting-section-title !mb-0">위치 자동 갱신</h3>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" id="auto-location-toggle" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-gray-300 dark:bg-gray-600 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                                </label>
+                            </div>
+                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">배송중 · 거리순일 때만 동작</p>
+                            <div class="flex items-center justify-between mt-2">
+                                <span class="text-sm text-gray-700 dark:text-gray-300">갱신 간격</span>
+                                <select id="auto-location-interval" class="px-3 py-1 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200">
+                                    <option value="30">30초</option>
+                                    <option value="60">1분</option>
+                                    <option value="180">3분</option>
+                                    <option value="300">5분</option>
+                                </select>
+                            </div>
+                        </div>
+                        <hr class="my-4 border-gray-200 dark:border-gray-700">
+
                         <!-- 데이터 관리 항목 -->
                         <div class="flex items-center justify-between">
                             <h3 class="setting-section-title !mb-0">데이터 관리</h3>
@@ -1039,8 +1060,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.4 BETA";
-            const changelog = "네비바가 주간/야간 배경색을 따라가도록 수정";
+            const version = "2.0.5 BETA";
+            const changelog = "위치 자동 갱신 추가 + 체크인 좌표가 다른 카드에 저장되는 문제 수정";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -2406,7 +2427,10 @@ const getCleanPhoneNumber = (phoneNumber) => {
                 if (!deliveryItems[itemIndex].addressLocation) {
                     try {
                         const coords = await getCoordsFromAddress(deliveryItems[itemIndex].baseAddress);
-                        deliveryItems[itemIndex].addressLocation = coords;
+                        // 좌표를 받는 동안 순서가 바뀔 수 있으므로 uid로 다시 찾음
+                        const target = deliveryItems.find(item => item.uid === itemNo);
+                        if (!target || !target.isHawbConfirmed) return; // 그 사이 삭제/체크 해제됨
+                        target.addressLocation = coords;
                         saveDeliveryItemsToLocalStorage();
                         showToastMessage(`${labelOf(itemNo)}번 체크인 완료 (좌표 저장 성공)`);
                     } catch (error) {
@@ -3336,6 +3360,74 @@ if (!tempApiKeyForLocalTest) {
 
             resizeAppContainer();
             window.addEventListener('resize', resizeAppContainer);
+            // 위치 자동 갱신: 배송중 + 거리순 화면이 보일 때만, 설정한 간격마다 거리순 재정렬
+            const setupAutoLocationRefresh = () => {
+                const toggle = document.getElementById('auto-location-toggle');
+                const select = document.getElementById('auto-location-interval');
+                toggle.checked = localStorage.getItem('autoLocationEnabled') === 'true';
+                select.value = localStorage.getItem('autoLocationInterval') || '60';
+                select.disabled = !toggle.checked;
+
+                let lastRun = Date.now();
+                let lastTouch = 0;
+                let running = false;
+
+                toggle.addEventListener('change', () => {
+                    localStorage.setItem('autoLocationEnabled', toggle.checked);
+                    select.disabled = !toggle.checked;
+                    lastRun = Date.now();
+                });
+                select.addEventListener('change', () => {
+                    localStorage.setItem('autoLocationInterval', select.value);
+                    lastRun = Date.now();
+                });
+                ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'scroll'].forEach(type => {
+                    document.addEventListener(type, () => { lastTouch = Date.now(); }, { capture: true, passive: true });
+                });
+                // 앱 복귀 시 즉시 갱신은 하지 않고 간격을 처음부터 다시 셈
+                document.addEventListener('visibilitychange', () => { lastRun = Date.now(); });
+
+                const canRefresh = () => toggle.checked
+                    && document.visibilityState === 'visible'
+                    && activeFilter === '배송중'
+                    && deliveryInProgressSortOrder === 'distance'
+                    && Date.now() - lastTouch > 5000
+                    && ![...document.querySelectorAll('[id$="-modal"]')].some(el => getComputedStyle(el).display !== 'none');
+
+                setInterval(async () => {
+                    if (running || !canRefresh() || Date.now() - lastRun < Number(select.value) * 1000) return;
+                    running = true;
+                    try {
+                        const myLocation = await getCurrentLocation(5000);
+                        if (!canRefresh()) return; // 위치를 받는 동안 화면을 만졌으면 다음에 다시 시도
+
+                        const inProgress = deliveryItems.filter(item => item.status === '배송중');
+                        const before = inProgress.map(item => item.uid).join();
+                        inProgress.forEach(item => {
+                            item.distanceFromMe = item.addressLocation ? calculateDistance(myLocation, item.addressLocation) : Infinity;
+                        });
+                        inProgress.sort((a, b) => a.distanceFromMe - b.distanceFromMe);
+                        deliveryItems = [...inProgress, ...deliveryItems.filter(item => item.status !== '배송중')];
+                        lastRun = Date.now();
+
+                        if (before !== inProgress.map(item => item.uid).join()) {
+                            renderDeliveryCards(activeFilter);
+                        } else {
+                            // 순서가 같으면 다시 그리지 않고 거리 표시만 갱신
+                            inProgress.forEach(item => {
+                                const label = document.querySelector(`#delivery-cards-container [data-uid="${item.uid}"] span.text-purple-600`);
+                                if (label) label.textContent = `(${item.distanceFromMe.toFixed(2)} km)`;
+                            });
+                        }
+                    } catch (error) {
+                        lastRun = Date.now();
+                        console.log('위치 자동 갱신 실패:', error.message);
+                    } finally {
+                        running = false;
+                    }
+                }, 1000);
+            };
+            setupAutoLocationRefresh();
             setVersionInfo();
             setupDelegatedEventListeners();
 
