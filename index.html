@@ -2344,7 +2344,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
                 // 2. 이 이미지의 소스(src)를 우리가 호출하려는 웹훅 URL로 지정합니다.
                 //    브라우저는 이 "이미지"를 불러오기 위해 해당 URL로 GET 요청을 보냅니다.
                 //    이 요청 자체가 매크로드로이드의 트리거(신호)가 됩니다.
-                img.src = webhookUrl;
+                img.src = webhookUrl + (webhookUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
 
                 // 3. 성공/실패 여부와 관계없이 요청은 보내졌으므로, 사용자에게 피드백을 줍니다.
                 console.log(`웹훅 호출 시도 (항목 ${item.no}): ${webhookUrl}`);
