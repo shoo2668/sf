@@ -1072,8 +1072,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.10 BETA";
-            const changelog = "순번 길게 눌러 카드 삭제 + 되돌리기";
+            const version = "2.0.11 BETA";
+            const changelog = "카드 삭제/되돌리기 시 필터 개수 갱신";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3619,6 +3619,7 @@ if (!tempApiKeyForLocalTest) {
                         hideUndo();
                         deliveryItems.splice(Math.min(index, deliveryItems.length), 0, removed);
                         saveDeliveryItemsToLocalStorage();
+                        updateFilterCounts();
                         renderDeliveryCards(activeFilter);
                     });
                     undoBar.append(text, button);
@@ -3650,6 +3651,7 @@ if (!tempApiKeyForLocalTest) {
                         if (index === -1) return;
                         const [removed] = deliveryItems.splice(index, 1);
                         saveDeliveryItemsToLocalStorage();
+                        updateFilterCounts();
                         renderDeliveryCards(activeFilter);
                         showUndo(removed, index);
                     });
