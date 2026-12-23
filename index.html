@@ -1072,8 +1072,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.11 BETA";
-            const changelog = "카드 삭제/되돌리기 시 필터 개수 갱신";
+            const version = "2.0.12 BETA";
+            const changelog = "송장번호 수정창이 키보드에 가리지 않도록 수정";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3507,6 +3507,25 @@ if (!tempApiKeyForLocalTest) {
                             </div>
                         </div>`;
                     document.body.appendChild(modal);
+                    // 키보드가 올라오면 남은 화면의 가운데로 이동 (좁으면 창 안에서 스크롤)
+                    const viewport = window.visualViewport;
+                    if (viewport) {
+                        modal.firstElementChild.style.cssText = 'max-height:100%;overflow-y:auto';
+                        const fit = () => {
+                            if (!modal.isConnected) {
+                                viewport.removeEventListener('resize', fit);
+                                viewport.removeEventListener('scroll', fit);
+                                return;
+                            }
+                            modal.style.top = `${viewport.offsetTop}px`;
+                            modal.style.height = `${viewport.height}px`;
+                            modal.style.bottom = 'auto';
+                            modal.style.padding = '0.75rem 1.5rem';
+                        };
+                        viewport.addEventListener('resize', fit);
+                        viewport.addEventListener('scroll', fit);
+                        fit();
+                    }
                     const $ = (role) => modal.querySelector(`[data-role="${role}"]`);
                     const input = modal.querySelector('input');
                     let confirming = null;
