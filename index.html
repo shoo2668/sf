@@ -537,7 +537,7 @@ html.dark .special-addr-bg {
                 <div id="search-scan-button" class="pl-2 pr-1 text-gray-400 dark:text-gray-500 cursor-pointer">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 </div>
-                <input type="tel" id="invoiceNumber" name="invoiceNumber" placeholder="송장번호 또는 전화번호 검색" class="flex-grow flex-shrink min-w-0 px-2 py-2 bg-transparent border-none focus:ring-0 outline-none text-base placeholder:text-gray-500 dark:placeholder:text-gray-400" inputmode="numeric" pattern="[0-9]*"/>
+                <input type="tel" autocomplete="off" id="invoiceNumber" name="invoiceNumber" placeholder="송장번호 또는 전화번호 검색" class="flex-grow flex-shrink min-w-0 px-2 py-2 bg-transparent border-none focus:ring-0 outline-none text-base placeholder:text-gray-500 dark:placeholder:text-gray-400" inputmode="numeric" pattern="[0-9]*"/>
                 <button id="barcode-scan-button" class="w-10 h-10 flex-shrink-0 flex items-center justify-center text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 text-teal-600 dark:text-teal-400"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 7v10"/><path d="M12 7v10"/><path d="M17 7v10"/></svg>
                 </button>
@@ -1072,8 +1072,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.8 BETA";
-            const changelog = "송장번호 길게 눌러 수정 기능 추가";
+            const version = "2.0.9 BETA";
+            const changelog = "재시작 시 마지막 필터 열기 + 스캔 검색 반복 수정";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3639,7 +3639,7 @@ if (!tempApiKeyForLocalTest) {
 
             // ▼▼▼ [수정] 바코드 스캐너 실행 로직을 함수로 분리하여 재사용 ▼▼▼
             const openBarcodeScanner = () => {
-                const returnUrlFormat = `https://shoo2668.github.io/sf/?hawb={CODE}&filter=전체`;
+                const returnUrlFormat = `https://shoo2668.github.io/sf/?hawb={CODE}&filter=전체&scan=${Date.now()}`;
                 const encodedReturnUrl = encodeURIComponent(returnUrlFormat);
                 const scannerUrl = `zxing://scan/?ret=${encodedReturnUrl}`;
                 showToastMessage('스캐너 앱을 실행합니다...', 1000);
@@ -3750,22 +3750,38 @@ if (!tempApiKeyForLocalTest) {
                 if (event.key === 'Enter') { event.preventDefault(); invoiceNumberInput.blur(); }
             });
 
-            setTimeout(() => {
-                const urlParams = new URLSearchParams(window.location.search);
-                const hawbFromUrl = urlParams.get('hawb');
-                const filterFromUrl = urlParams.get('filter');
+            // 스캔 결과 주소(?hawb=)는 한 번만 처리하고 주소에서 지움
+            const applyScanUrl = (url) => {
+                const params = new URLSearchParams(url.search);
+                const hawb = params.get('hawb');
+                if (!hawb) return false;
+                window.history.replaceState({}, '', `${window.location.origin}${window.location.pathname}`);
+                const token = params.get('scan');
+                if (token) {
+                    // 앱이 재시작되며 같은 주소가 다시 전달된 경우는 무시
+                    if (token === localStorage.getItem('lastScanToken')) return false;
+                    localStorage.setItem('lastScanToken', token);
+                }
+                changeFilter('전체', '', true);
+                searchTerm = hawb;
+                invoiceNumberInput.value = hawb;
+                renderDeliveryCards('전체');
+                return true;
+            };
 
-                if (hawbFromUrl) {
-                    changeFilter('전체', '', true);
-                    searchTerm = hawbFromUrl;
-                    invoiceNumberInput.value = hawbFromUrl;
-                    renderDeliveryCards('전체');
-                } else {
-                    if (filterFromUrl && filterCategories.includes(filterFromUrl)) {
-                        changeFilter(filterFromUrl, '', true);
-                    } else {
-                        changeFilter('배송준비', '', true);
-                    }
+            setTimeout(() => {
+                const url = new URL(window.location.href);
+                if (!applyScanUrl(url)) {
+                    // 새 스캔이 아니면 마지막에 보던 필터로 열기
+                    const filterFromUrl = url.searchParams.has('hawb') ? null : url.searchParams.get('filter');
+                    const target = [filterFromUrl, localStorage.getItem('lastActiveFilter')]
+                        .find(name => name && filterCategories.includes(name));
+                    changeFilter(target || '배송준비', '', true);
+                }
+                if ('launchQueue' in window) {
+                    window.launchQueue.setConsumer(launchParams => {
+                        if (launchParams.targetURL) applyScanUrl(new URL(launchParams.targetURL));
+                    });
                 }
             }, 0);
 
@@ -4088,36 +4104,6 @@ if (!tempApiKeyForLocalTest) {
             if (storedScroll) filterScrollPositions = JSON.parse(storedScroll);
             updateFilterCounts();
             
-            const urlParamsForCheck = new URLSearchParams(window.location.search);
-            if (!urlParamsForCheck.has('hawb') && !urlParamsForCheck.has('filter')) {
-                const lastFilter = localStorage.getItem('lastActiveFilter') || '배송준비';
-                changeFilter(lastFilter, '', true);
-            }
-
-            const handleUrlParams = (url) => {
-                const urlParams = new URLSearchParams(url.search);
-                const hawbFromUrl = urlParams.get('hawb');
-                if (hawbFromUrl) {
-                    changeFilter('전체', '', true);
-                    searchTerm = hawbFromUrl;
-                    invoiceNumberInput.value = hawbFromUrl;
-                    renderDeliveryCards('전체');
-                    const cleanUrl = `${window.location.origin}${window.location.pathname}`;
-                    window.history.replaceState({}, '', cleanUrl);
-                }
-            };
-
-            if ('launchQueue' in window) {
-                window.launchQueue.setConsumer(launchParams => {
-                    if (launchParams.targetURL) {
-                        const url = new URL(launchParams.targetURL);
-                        handleUrlParams(url);
-                    }
-                });
-            } else {
-                const url = new URL(window.location.href);
-                handleUrlParams(url);
-            }
             // --- AI 기반 CSV/텍스트 임포트 로직 시작 ---
             const csvAiImportButton = document.getElementById('csv-ai-import-button');
             const csvAiModal = document.getElementById('csv-ai-modal');
