@@ -1072,8 +1072,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.91 BETA";
-            const changelog = "출입등록주소수정";
+            const version = "2.0.10 BETA";
+            const changelog = "순번 길게 눌러 카드 삭제 + 되돌리기";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -2618,7 +2618,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
                 <div class="${cardClasses} p-4 mb-4" data-uid="${data.uid}">
                     <div class="flex justify-between items-center">
                         <div class="text-xl font-semibold text-gray-700 dark:text-gray-300 text-left flex items-center ${data.isStruckThrough ? 'completed-strikethrough' : ''}">
-                            <span data-action="copy-completion" data-uid="${data.uid}" class="text-red-500 dark:text-red-400 text-2xl mr-4 cursor-pointer">${data.no}</span>
+                            <span data-action="copy-completion" data-uid="${data.uid}" data-role="card-no" class="text-red-500 dark:text-red-400 text-2xl mr-4 cursor-pointer">${data.no}</span>
                             ${completionDisplayHtml}
                             <span data-action="edit-completion-time" data-uid="${data.uid}" class="ml-2 cursor-pointer">${formatCompletionTime(data.deliveryCompletionTime)}</span>
                         </div>
@@ -2640,7 +2640,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
                         <div class="flex justify-between items-start w-full">
                             <div class="flex items-start space-x-4">
                                 <div>
-                                    <h3 class="text-3xl font-semibold text-red-500 dark:text-red-400">${data.no}</h3>
+                                    <h3 data-role="card-no" data-uid="${data.uid}" class="text-3xl font-semibold text-red-500 dark:text-red-400 cursor-pointer">${data.no}</h3>
                                     ${distanceInfo}
                                 </div>
                                 <div class="pt-1.5">
@@ -3587,6 +3587,110 @@ if (!tempApiKeyForLocalTest) {
                 document.head.appendChild(style);
             };
             setupHawbEdit();
+            // 순번 길게 누르기 -> 카드 삭제 (6초 동안 되돌리기 가능)
+            const setupCardDelete = () => {
+                const container = document.getElementById('delivery-cards-container');
+                const SELECTOR = '[data-role="card-no"]';
+                let timer = null;
+                let start = null;
+                let suppressUntil = 0;
+                let undoBar = null;
+                let undoTimer = null;
+
+                const hideUndo = () => {
+                    clearTimeout(undoTimer);
+                    if (undoBar) undoBar.remove();
+                    undoBar = null;
+                };
+
+                const showUndo = (removed, index) => {
+                    hideUndo();
+                    undoBar = document.createElement('div');
+                    undoBar.id = 'undo-delete-bar';
+                    undoBar.style.cssText = 'position:fixed;left:1rem;right:1rem;bottom:calc(96px + env(safe-area-inset-bottom, 0px));z-index:1500;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-radius:12px;background:#1f2937;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.3)';
+                    const text = document.createElement('span');
+                    text.className = 'text-sm truncate';
+                    text.textContent = `${removed.no}번 삭제됨 · ${removed.hawbNo || ''}`;
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = '되돌리기';
+                    button.style.cssText = 'flex-shrink:0;font-weight:700;color:#93c5fd';
+                    button.addEventListener('click', () => {
+                        hideUndo();
+                        deliveryItems.splice(Math.min(index, deliveryItems.length), 0, removed);
+                        saveDeliveryItemsToLocalStorage();
+                        renderDeliveryCards(activeFilter);
+                    });
+                    undoBar.append(text, button);
+                    document.body.appendChild(undoBar);
+                    undoTimer = setTimeout(hideUndo, 6000);
+                };
+
+                const askDelete = (uid) => {
+                    const item = deliveryItems.find(i => i.uid === uid);
+                    if (!item) return;
+                    const modal = document.createElement('div');
+                    modal.id = 'delete-card-modal';
+                    modal.style.cssText = 'position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:rgba(0,0,0,.5)';
+                    modal.innerHTML = `
+                        <div class="w-full max-w-xs rounded-xl p-4 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100">
+                            <h3 class="text-base font-semibold"></h3>
+                            <p class="text-sm text-gray-500 dark:text-gray-400 my-2 break-all"></p>
+                            <div class="flex gap-2 mt-3">
+                                <button type="button" data-role="cancel" class="flex-1 py-2 rounded-md bg-gray-200 dark:bg-gray-700">취소</button>
+                                <button type="button" data-role="ok" class="flex-1 py-2 rounded-md bg-red-600 text-white">삭제</button>
+                            </div>
+                        </div>`;
+                    modal.querySelector('h3').textContent = `${item.no}번 카드를 삭제할까요?`;
+                    modal.querySelector('p').textContent = item.hawbNo || '(송장번호 없음)';
+                    modal.querySelector('[data-role="cancel"]').addEventListener('click', () => modal.remove());
+                    modal.querySelector('[data-role="ok"]').addEventListener('click', () => {
+                        modal.remove();
+                        const index = deliveryItems.findIndex(i => i.uid === uid);
+                        if (index === -1) return;
+                        const [removed] = deliveryItems.splice(index, 1);
+                        saveDeliveryItemsToLocalStorage();
+                        renderDeliveryCards(activeFilter);
+                        showUndo(removed, index);
+                    });
+                    document.body.appendChild(modal);
+                };
+
+                const cancel = () => { clearTimeout(timer); timer = null; };
+                container.addEventListener('pointerdown', (event) => {
+                    const target = event.target.closest(SELECTOR);
+                    if (!target) return;
+                    cancel();
+                    suppressUntil = 0;
+                    start = { x: event.clientX, y: event.clientY };
+                    const uid = Number(target.dataset.uid);
+                    timer = setTimeout(() => {
+                        suppressUntil = Infinity;
+                        triggerVibration();
+                        askDelete(uid);
+                    }, 600);
+                });
+                container.addEventListener('pointermove', (event) => {
+                    if (timer && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancel();
+                });
+                // 길게 누른 뒤 손을 뗄 때 생기는 클릭(송장번호 복사, 창 버튼 눌림)은 무시
+                const release = () => {
+                    cancel();
+                    if (suppressUntil === Infinity) suppressUntil = Date.now() + 400;
+                };
+                document.addEventListener('pointerup', release, true);
+                document.addEventListener('pointercancel', release, true);
+                document.addEventListener('click', (event) => {
+                    if (Date.now() < suppressUntil) { event.preventDefault(); event.stopPropagation(); }
+                }, true);
+                container.addEventListener('contextmenu', (event) => {
+                    if (event.target.closest(SELECTOR)) event.preventDefault();
+                });
+                const style = document.createElement('style');
+                style.textContent = `${SELECTOR} { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }`;
+                document.head.appendChild(style);
+            };
+            setupCardDelete();
             setVersionInfo();
             setupDelegatedEventListeners();
 
