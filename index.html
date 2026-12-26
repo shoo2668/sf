@@ -1072,8 +1072,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.12 BETA";
-            const changelog = "송장번호 수정창이 키보드에 가리지 않도록 수정";
+            const version = "2.0.13 BETA";
+            const changelog = "아이폰은 앱 안 카메라 스캔 사용";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3763,7 +3763,120 @@ if (!tempApiKeyForLocalTest) {
     // ▲▲▲ [수정 끝] ▲▲▲
 
             // ▼▼▼ [수정] 바코드 스캐너 실행 로직을 함수로 분리하여 재사용 ▼▼▼
+            // 아이폰/아이패드: 외부 스캐너 대신 앱 안에서 카메라로 스캔
+            const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+                || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+            const loadScanEngine = () => new Promise((resolve, reject) => {
+                if (window.ZXingWASM) return resolve();
+                const script = document.createElement('script');
+                script.src = 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js';
+                script.onload = resolve;
+                script.onerror = () => { script.remove(); reject(new Error('스캔 엔진을 불러오지 못했습니다.')); };
+                document.head.appendChild(script);
+            });
+
+            const openCameraScanner = async () => {
+                if (document.getElementById('ios-scan-modal')) return;
+                const modal = document.createElement('div');
+                modal.id = 'ios-scan-modal';
+                modal.style.cssText = 'position:fixed;inset:0;z-index:3000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));background:#000;color:#fff';
+                modal.innerHTML = `
+                    <div style="position:relative;max-width:100%">
+                        <video playsinline muted autoplay style="display:block;max-width:100%;max-height:68vh;border-radius:12px"></video>
+                        <div style="position:absolute;left:4%;right:4%;top:35%;height:30%;border:3px solid #ef4444;border-radius:10px;pointer-events:none"></div>
+                    </div>
+                    <p data-role="msg" class="text-sm">카메라를 여는 중…</p>
+                    <div style="display:flex;gap:8px;width:100%;max-width:20rem">
+                        <button type="button" data-role="zoom" hidden class="flex-1 py-3 rounded-lg bg-gray-700">1배로</button>
+                        <button type="button" data-role="torch" hidden class="flex-1 py-3 rounded-lg bg-gray-700">손전등</button>
+                        <button type="button" data-role="close" class="flex-1 py-3 rounded-lg bg-gray-700">닫기</button>
+                    </div>`;
+                document.body.appendChild(modal);
+                const $ = (role) => modal.querySelector(`[data-role="${role}"]`);
+                const video = modal.querySelector('video');
+                let stream = null;
+                let closed = false;
+
+                const close = () => {
+                    closed = true;
+                    if (stream) stream.getTracks().forEach(t => t.stop());
+                    document.removeEventListener('visibilitychange', onHide);
+                    modal.remove();
+                };
+                const onHide = () => { if (document.visibilityState !== 'visible') close(); };
+                document.addEventListener('visibilitychange', onHide);
+                $('close').addEventListener('click', close);
+
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+                    });
+                    if (closed) return close();
+                    video.srcObject = stream;
+                    await video.play();
+                    await loadScanEngine();
+                } catch (error) {
+                    $('msg').textContent = error.name === 'NotAllowedError' ? '카메라 권한이 필요합니다.' : `스캔을 시작할 수 없습니다: ${error.message}`;
+                    return;
+                }
+
+                const track = stream.getVideoTracks()[0];
+                const caps = track.getCapabilities ? track.getCapabilities() : {};
+                const apply = (option) => track.applyConstraints({ advanced: [option] }).catch(() => {});
+                if (caps.zoom && caps.zoom.max >= 2) {
+                    let zoomed = true;
+                    apply({ zoom: 2 });
+                    $('zoom').hidden = false;
+                    $('zoom').addEventListener('click', () => {
+                        zoomed = !zoomed;
+                        apply({ zoom: zoomed ? 2 : 1 });
+                        $('zoom').textContent = zoomed ? '1배로' : '2배 확대';
+                    });
+                }
+                if (caps.torch) {
+                    let torch = false;
+                    $('torch').hidden = false;
+                    $('torch').addEventListener('click', () => { torch = !torch; apply({ torch }); });
+                }
+                $('msg').textContent = '빨간 칸에 바코드를 맞추세요.';
+
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d', { willReadFrequently: true });
+                const tick = async () => {
+                    if (closed) return;
+                    const w = video.videoWidth, h = video.videoHeight;
+                    if (w) {
+                        canvas.width = w * 0.92;
+                        canvas.height = h * 0.30;
+                        context.drawImage(video, w * 0.04, h * 0.35, w * 0.92, h * 0.30, 0, 0, canvas.width, canvas.height);
+                        try {
+                            const found = await ZXingWASM.readBarcodes(context.getImageData(0, 0, canvas.width, canvas.height), {
+                                formats: ['Code128', 'Code39', 'ITF', 'QRCode'], tryHarder: true, maxNumberOfSymbols: 1
+                            });
+                            if (closed) return;
+                            const code = found.length && found[0].text;
+                            if (code) {
+                                close();
+                                changeFilter('전체', '', true);
+                                searchTerm = code;
+                                invoiceNumberInput.value = code;
+                                renderDeliveryCards('전체');
+                                showToastMessage(`스캔: ${code}`);
+                                return;
+                            }
+                        } catch (error) {
+                            $('msg').textContent = `인식 엔진 오류: ${error.message}`;
+                            return;
+                        }
+                    }
+                    setTimeout(tick, 60);
+                };
+                tick();
+            };
+
             const openBarcodeScanner = () => {
+                if (isIOS) return openCameraScanner();
                 const returnUrlFormat = `https://shoo2668.github.io/sf/?hawb={CODE}&filter=전체&scan=${Date.now()}`;
                 const encodedReturnUrl = encodeURIComponent(returnUrlFormat);
                 const scannerUrl = `zxing://scan/?ret=${encodedReturnUrl}`;
