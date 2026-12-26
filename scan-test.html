@@ -15,6 +15,8 @@ li{margin:6px 0;word-break:break-all}
 </style></head><body>
 <div id="box"><video id="v" playsinline muted autoplay></video><div id="band"></div></div>
 <div class="row"><button id="go">스캔 시작</button><button id="zoom" hidden>2배 확대</button><button id="torch" hidden>손전등</button></div>
+<div class="row"><label style="flex:1;text-align:center;padding:14px 0;border:1px solid #8886;border-radius:12px">사진 찍어 인식<input id="photo" type="file" accept="image/*" capture="environment" hidden></label></div>
+<div id="info" style="font-size:13px;opacity:.7"></div>
 <div id="msg">빨간 칸에 바코드를 가로로 맞추세요.</div>
 <ol id="log" reversed></ol>
 <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js"></script>
@@ -22,7 +24,7 @@ li{margin:6px 0;word-break:break-all}
 const $ = id => document.getElementById(id);
 const video = $('v'), canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
-let track, scanning = false, startedAt = 0, zoomed = false, torch = false;
+let tries = 0, track, scanning = false, startedAt = 0, zoomed = false, torch = false;
 
 async function openCamera() {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -36,24 +38,33 @@ async function openCamera() {
     $('torch').hidden = !caps.torch;
 }
 
+// 형식을 제한하지 않고 읽음
+async function read(input) {
+    const found = await ZXingWASM.readBarcodes(input, { tryHarder: true, maxNumberOfSymbols: 1 });
+    return found.length && found[0].text ? found[0] : null;
+}
+
 async function tick() {
     if (!scanning) return;
     const w = video.videoWidth, h = video.videoHeight;
     if (w) {
-        // 화면의 빨간 칸과 같은 영역만 인식
-        const sx = w * 0.04, sy = h * 0.35, sw = w * 0.92, sh = h * 0.30;
+        // 홀수 번째는 빨간 칸, 짝수 번째는 전체 화면을 인식
+        const full = ++tries % 2 === 0;
+        const [sx, sy, sw, sh] = full ? [0, 0, w, h] : [w * 0.04, h * 0.35, w * 0.92, h * 0.30];
         canvas.width = sw; canvas.height = sh;
         ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+        $('info').textContent = `카메라 ${w}×${h} · ${tries}번째 시도 중`;
         try {
-            const found = await ZXingWASM.readBarcodes(ctx.getImageData(0, 0, canvas.width, canvas.height), {
-                formats: ['Code128', 'Code39', 'ITF', 'QRCode'], tryHarder: true, maxNumberOfSymbols: 1
-            });
-            if (scanning && found.length && found[0].text) return done(found[0]);
+            const found = await read(ctx.getImageData(0, 0, canvas.width, canvas.height));
+            $('info').textContent = `카메라 ${w}×${h} · ${tries}번 시도함`;
+            if (scanning && found) return done(found);
         } catch (e) {
             scanning = false;
             $('msg').textContent = '인식 엔진 오류: ' + e.message;
             return;
         }
+    } else {
+        $('info').textContent = '카메라 화면을 기다리는 중';
     }
     setTimeout(tick, 60);
 }
@@ -77,9 +88,25 @@ $('go').onclick = async () => {
         return;
     }
     scanning = true;
+    tries = 0;
     startedAt = performance.now();
     $('msg').textContent = '인식 중…';
     tick();
+};
+$('photo').onchange = async () => {
+    const file = $('photo').files[0];
+    if (!file) return;
+    scanning = false;
+    startedAt = performance.now();
+    $('msg').textContent = '사진 인식 중…';
+    try {
+        const found = await read(file);
+        if (found) done(found);
+        else $('msg').textContent = '사진에서 바코드를 못 찾았습니다.';
+    } catch (e) {
+        $('msg').textContent = '인식 엔진 오류: ' + e.message;
+    }
+    $('photo').value = '';
 };
 $('zoom').onclick = async () => {
     zoomed = !zoomed;
