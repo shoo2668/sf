@@ -836,8 +836,13 @@ const GEMINI_PROMPT = `Analyze the provided images (one or more) containing deli
     *   Translate names to Korean if in English/Romanized Korean.
     
     *   **STEP 1 (DATA INTEGRITY): Extract Raw OCR Address.** 
-        - "rawOcrAddress": COMPLETE, UNALTERED text from receiver address block
-        - Preserve ALL characters, spacing exactly as they appear
+        - "rawOcrAddress": a pure TRANSCRIPTION of the receiver address block, exactly as printed
+        - NONE of the FIX rules, dictionary mappings or translations below may be applied to "rawOcrAddress"
+        - Keep repeated place names, odd spacing, typos and broken words or numbers exactly as printed
+        - Mark every printed line break with " ⏎ " and do not join the lines
+        - Example: two printed lines "PUNGDEOKCHE" and "ON-RO 12" -> "rawOcrAddress": "PUNGDEOKCHE ⏎ ON-RO 12"
+        
+    *   **All FIX rules below apply ONLY when building "baseAddressKorean" and "detailAddressKorean"** (join the lines marked by " ⏎ " there, and never output "⏎" in those fields)
         
     *   **FIX BROKEN NUMBERS (CRITICAL):**
         - Detect numbers split across lines or by spaces within the address block.
@@ -1082,8 +1087,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.20 BETA";
-            const changelog = "스캔 인식과 동시에 진동";
+            const version = "2.0.21 BETA";
+            const changelog = "AI 원본 주소를 보이는 그대로 저장하도록 프롬프트 수정 (시험)";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
