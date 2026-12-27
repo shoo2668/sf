@@ -1090,8 +1090,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.24 BETA";
-            const changelog = "실행 화면 검정 띠 깜빡임 수정 (시험)";
+            const version = "2.0.25 BETA";
+            const changelog = "창·입력칸에서 스와이프 필터전환 방지";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -4230,21 +4230,34 @@ if (!tempApiKeyForLocalTest) {
             }, { passive: true });
 
             let isSwiping = false;
-            document.body.addEventListener('touchmove', () => {
-                if (!isSwiping) {
-                    filterButtonsContainer.querySelectorAll('button').forEach(btn => btn.style.pointerEvents = 'none');
-                }
-                isSwiping = true;
+            let swipeBlocked = false;
+            const setFilterButtonsEnabled = (enabled) => {
+                filterButtonsContainer.querySelectorAll('button').forEach(btn => btn.style.pointerEvents = enabled ? 'auto' : 'none');
+            };
+            const unlockFilterButtons = () => {
+                if (!isSwiping) return;
+                setTimeout(() => { setFilterButtonsEnabled(true); isSwiping = false; }, 100);
+            };
+            // 창이 떠 있거나 입력칸에서 시작한 터치는 필터를 넘기지 않음
+            const isModalOpen = () => [...document.querySelectorAll('[id$="-modal"]')]
+                .some(el => getComputedStyle(el).display !== 'none');
+            document.body.addEventListener('touchstart', (event) => {
+                swipeBlocked = event.touches.length > 1
+                    || !!event.target.closest('input, textarea, select')
+                    || isModalOpen();
             }, { passive: true });
+            document.body.addEventListener('touchmove', (event) => {
+                // 살짝 밀린 정도(30px 이하)는 버튼 누름으로 인정
+                const t = event.touches[0];
+                if (isSwiping || Math.hypot(t.clientX - touchStartX, t.clientY - touchStartY) <= 30) return;
+                isSwiping = true;
+                setFilterButtonsEnabled(false);
+            }, { passive: true });
+            document.body.addEventListener('touchcancel', unlockFilterButtons, { passive: true });
 
             document.body.addEventListener('touchend', (event) => {
-                if (isSwiping) {
-                    setTimeout(() => {
-                        filterButtonsContainer.querySelectorAll('button').forEach(btn => btn.style.pointerEvents = 'auto');
-                        isSwiping = false;
-                    }, 100);
-                }
-                if (signatureModal.style.display === 'flex' || confirmationModal.style.display === 'flex' || smartEditModal.style.display === 'flex' || numberJumpModal.style.display === 'flex') {
+                unlockFilterButtons();
+                if (swipeBlocked || isModalOpen()) {
                     return;
                 }
                 const touch = event.changedTouches[0];
