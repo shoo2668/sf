@@ -346,6 +346,87 @@ html.dark .special-addr-bg {
         }
         /* ▲▲▲ [추가 끝] ▲▲▲ */
     </style>
+    <script>
+    // 사용 기록: 폰 안(localStorage)에만 저장. '로그 내보내기'를 눌러야 파일이 됨. 기록 실패가 앱을 멈추면 안 됨
+    window.ActivityLog = (() => {
+        const KEY = 'activityLog';
+        const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+        const MAX_CHARS = 700000; // 배송 데이터 저장 공간을 남겨두기 위한 상한
+        const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
+        // 전화번호와 API 키는 어떤 값에 섞여 있어도 가림
+        const mask = (v) => String(v)
+            .replace(/key=[^&\s"']+/g, 'key=***')
+            .replace(/(?<!\d)(01\d|0\d{1,2})[-.\s]?\d{3,4}[-.\s]?(\d{4})(?!\d)/g, '$1-****-$2');
+        const showCount = () => {
+            const el = document.getElementById('activity-log-count');
+            if (el) el.textContent = `${read().length}건`;
+        };
+        const add = (type, data = {}) => {
+            try {
+                const limit = Date.now() - KEEP_MS;
+                let list = read().filter(x => x.at > limit);
+                const entry = { at: Date.now(), type };
+                Object.entries(data).forEach(([k, v]) => { entry[k] = typeof v === 'string' ? mask(v).slice(0, 300) : v; });
+                list.push(entry);
+                let text = JSON.stringify(list);
+                while (text.length > MAX_CHARS && list.length > 1) {
+                    list = list.slice(Math.ceil(list.length / 10));
+                    text = JSON.stringify(list);
+                }
+                localStorage.setItem(KEY, text);
+                showCount();
+            } catch (e) { console.warn('사용 기록 저장 실패', e); }
+        };
+
+        // 카드 저장 직전/직후를 비교해 생성·수정·삭제를 기록 (모든 수정 경로가 저장을 거침)
+        const FIELDS = { no: '순번', hawbNo: '송장번호', baseAddress: '주소', detailAddress: '상세주소', companyNameKorean: '회사명', receiverNameKorean: '고객명', receiverTelephoneNo: '전화번호', status: '상태', completionType: '완료방식', isStruckThrough: '취소선' };
+        const diff = (before, after) => {
+            try {
+                const old = new Map(before.filter(i => i.uid != null).map(i => [i.uid, i]));
+                after.forEach(item => {
+                    const prev = old.get(item.uid);
+                    old.delete(item.uid);
+                    if (!prev) {
+                        add('카드생성', { uid: item.uid, no: item.no, hawb: item.hawbNo || '', base: item.baseAddress || '', detail: item.detailAddress || '', company: item.companyNameKorean || '' });
+                        return;
+                    }
+                    Object.entries(FIELDS).forEach(([key, label]) => {
+                        const a = prev[key] ?? '', b = item[key] ?? '';
+                        if (a === b) return;
+                        // 고객명은 내용 없이 수정했다는 사실만
+                        if (key === 'receiverNameKorean') add('수정', { uid: item.uid, no: item.no, field: label });
+                        else add('수정', { uid: item.uid, no: item.no, field: label, from: a, to: b });
+                    });
+                });
+                old.forEach(item => add('카드삭제', { uid: item.uid, no: item.no }));
+            } catch (e) { console.warn('사용 기록 비교 실패', e); }
+        };
+
+        const exportFile = async (version) => {
+            const lines = read().map(({ at, ...rest }) => JSON.stringify({ time: new Date(at).toLocaleString('sv-SE'), ...rest }));
+            if (!lines.length) return 'empty';
+            const head = JSON.stringify({ version, device: navigator.userAgent });
+            const name = `sf-log-${new Date().toLocaleDateString('sv-SE')}.txt`;
+            const file = new File([[head, ...lines].join('\n')], name, { type: 'text/plain' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                try { await navigator.share({ files: [file] }); return 'shared'; }
+                catch (e) { if (e.name === 'AbortError') return 'cancelled'; }
+            }
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(file);
+            a.download = name;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+            return 'downloaded';
+        };
+        const clear = () => { localStorage.removeItem(KEY); showCount(); };
+
+        window.addEventListener('error', e => add('오류', { message: e.message || '', line: e.lineno || 0 }));
+        window.addEventListener('unhandledrejection', e => add('오류', { message: String(e.reason?.message || e.reason) }));
+        document.addEventListener('DOMContentLoaded', showCount);
+        return { add, diff, exportFile, clear, showCount };
+    })();
+    </script>
 </head>
 <!-- ▼▼▼ [수정] CSS 변수로 색상을 제어하므로, 직접적인 색상 클래스 제거 ▼▼▼ -->
 <body class="font-sans">
@@ -445,6 +526,19 @@ html.dark .special-addr-bg {
                                 <option value="native">내장 인식</option>
                                 <option value="wasm">zxing-wasm</option>
                             </select>
+                        </div>
+                        <hr class="my-4 border-gray-200 dark:border-gray-700">
+
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <h3 class="setting-section-title !mb-0">사용 기록</h3>
+                                <span id="activity-log-count" class="text-sm text-gray-500 dark:text-gray-400">0건</span>
+                            </div>
+                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">폰에만 저장 · 7일 지나면 삭제</p>
+                            <div class="flex space-x-2 mt-2">
+                                <button type="button" id="export-log-button" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium">로그 내보내기</button>
+                                <button type="button" id="clear-log-button" class="flex-1 px-4 py-2 bg-gray-500 text-white rounded-md text-sm font-medium">로그 지우기</button>
+                            </div>
                         </div>
                         <hr class="my-4 border-gray-200 dark:border-gray-700">
 
@@ -1090,8 +1184,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.25 BETA";
-            const changelog = "창·입력칸에서 스와이프 필터전환 방지";
+            const version = "2.0.26 BETA";
+            const changelog = "사용 기록 저장·내보내기";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -2361,7 +2455,10 @@ const getCleanPhoneNumber = (phoneNumber) => {
 
         const saveDeliveryItemsToLocalStorage = () => {
             ensureUids();
+            let previous = [];
+            try { previous = JSON.parse(localStorage.getItem('deliveryItems')) || []; } catch (e) {}
             localStorage.setItem('deliveryItems', JSON.stringify(deliveryItems));
+            ActivityLog.diff(previous, deliveryItems);
             localStorage.setItem('filterScrollPositions', JSON.stringify(filterScrollPositions));
         };
 
@@ -2484,6 +2581,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
         };
         
         const openMap = (item, noToast = false) => {
+            ActivityLog.add('지도', { uid: item.uid, no: item.no });
             const selectedMap = localStorage.getItem('selectedMap') || 'naver';
             const addressForMapSearch = item.baseAddress || '';
             
@@ -3128,7 +3226,9 @@ if (!tempApiKeyForLocalTest) {
                                 geminiItem.detailAddressKorean = geminiItem.detailAddressKorean.replace(/,/g, ' ');
                             }
 
+                            ActivityLog.add('AI인식', { no, hawb: geminiItem.hawbNo || '', raw: geminiItem.rawOcrAddress || '', base: geminiItem.baseAddressKorean || '', detail: geminiItem.detailAddressKorean || '', company: geminiItem.receiverCompanyName || '' });
                             const validationResult = await validateAddressWithKakao(geminiItem.baseAddressKorean, geminiItem.detailAddressKorean);
+                            ActivityLog.add('주소검증', { no, ok: validationResult.validated, base: validationResult.baseAddress || '', detail: validationResult.detailAddress || '' });
                             geminiItem.baseAddressKorean = validationResult.baseAddress;
                             geminiItem.detailAddressKorean = validationResult.detailAddress;
                             geminiItem.isAddressValidated = validationResult.validated;
@@ -3138,6 +3238,7 @@ if (!tempApiKeyForLocalTest) {
                     } catch (error) {
                         if (isScanCancelled) return;
                         console.error(`파일 스캔 오류 (${requestObject.file.name}):`, error);
+                        ActivityLog.add('오류', { message: `사진 인식 실패: ${error.message}` });
                         failedFileObjectsForRetry.push(requestObject.file);
                     } finally {
                         if (!isScanCancelled) {
@@ -3949,6 +4050,7 @@ if (!tempApiKeyForLocalTest) {
                                 renderDeliveryCards('전체');
                                 const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
                     showToastMessage(`스캔: ${code} · ${label} · ${seconds}초`, 3500);
+                                ActivityLog.add('스캔', { code, engine: label, seconds: Number(seconds), found: deliveryItems.some(i => normalizeHawb(i.hawbNo) === normalizeHawb(code)) });
                                 return;
                             }
                         } catch (error) {
@@ -4098,6 +4200,7 @@ if (!tempApiKeyForLocalTest) {
                 changeFilter('전체', '', true);
                 searchTerm = hawb;
                 invoiceNumberInput.value = hawb;
+                ActivityLog.add('스캔', { code: hawb, engine: '외부 앱', found: deliveryItems.some(i => normalizeHawb(i.hawbNo) === normalizeHawb(hawb)) });
                 renderDeliveryCards('전체');
                 return true;
             };
@@ -4427,6 +4530,16 @@ if (!tempApiKeyForLocalTest) {
             // ▲▲▲ [추가 끝] ▲▲▲
 
 // ▼▼▼ [추가] API 키 초기화 버튼 이벤트 리스너 ▼▼▼
+            document.getElementById('export-log-button').addEventListener('click', async () => {
+                const result = await ActivityLog.exportFile(versionText ? versionText.textContent : '');
+                if (result === 'empty') showToastMessage('저장된 기록이 없습니다.');
+                if (result === 'downloaded') showToastMessage('로그 파일을 저장했습니다.');
+            });
+            document.getElementById('clear-log-button').addEventListener('click', () => {
+                openConfirmationModal('사용 기록을 모두 지울까요?', () => { ActivityLog.clear(); showToastMessage('사용 기록을 지웠습니다.'); });
+            });
+            ActivityLog.showCount();
+
             const resetApiKeyBtn = document.getElementById('reset-api-key-btn');
             if (resetApiKeyBtn) {
                 resetApiKeyBtn.addEventListener('click', () => {
