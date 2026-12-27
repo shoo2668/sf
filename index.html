@@ -1082,8 +1082,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.14 BETA";
-            const changelog = "스캐너 선택 추가 (외부 앱 / 내장 인식 / zxing-wasm)";
+            const version = "2.0.15 BETA";
+            const changelog = "스캔 카메라 전환 + 연속 초점";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3801,7 +3801,8 @@ if (!tempApiKeyForLocalTest) {
                     <div style="display:flex;gap:8px;width:100%;max-width:20rem">
                         <button type="button" data-role="zoom" hidden class="flex-1 py-3 rounded-lg bg-gray-700">1배로</button>
                         <button type="button" data-role="torch" hidden class="flex-1 py-3 rounded-lg bg-gray-700">손전등</button>
-                        <button type="button" data-role="close" class="flex-1 py-3 rounded-lg bg-gray-700">닫기</button>
+                        <button type="button" data-role="lens" hidden class="flex-1 py-3 rounded-lg bg-gray-700">카메라 전환</button>
+            <button type="button" data-role="close" class="flex-1 py-3 rounded-lg bg-gray-700">닫기</button>
                     </div>`;
                 document.body.appendChild(modal);
                 const $ = (role) => modal.querySelector(`[data-role="${role}"]`);
@@ -3821,9 +3822,16 @@ if (!tempApiKeyForLocalTest) {
                 $('close').addEventListener('click', close);
 
                 try {
-                    stream = await navigator.mediaDevices.getUserMedia({
-                        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
-                    });
+                    const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+                    const savedCamera = localStorage.getItem('scanCameraId');
+                    const openStream = (source) => navigator.mediaDevices.getUserMedia({ video: { ...source, ...size } });
+                    try {
+                        stream = await openStream(savedCamera ? { deviceId: { exact: savedCamera } } : { facingMode: 'environment' });
+                    } catch (error) {
+                        if (!savedCamera || error.name === 'NotAllowedError') throw error;
+                        localStorage.removeItem('scanCameraId'); // 저장한 카메라가 없어졌으면 기본 카메라
+                        stream = await openStream({ facingMode: 'environment' });
+                    }
                     if (closed) return close();
                     video.srcObject = stream;
                     await video.play();
@@ -3841,7 +3849,7 @@ if (!tempApiKeyForLocalTest) {
                     return;
                 }
 
-                const track = stream.getVideoTracks()[0];
+                let track = stream.getVideoTracks()[0];
                 const caps = track.getCapabilities ? track.getCapabilities() : {};
                 const apply = (option) => track.applyConstraints({ advanced: [option] }).catch(() => {});
                 if (caps.zoom && caps.zoom.max >= 2) {
@@ -3861,10 +3869,31 @@ if (!tempApiKeyForLocalTest) {
                 }
                 $('msg').textContent = '빨간 칸에 바코드를 맞추세요.';
 
+                // 지원하는 카메라는 연속 초점
+                const focus = () => {
+                    const c = track.getCapabilities ? track.getCapabilities() : {};
+                    if (c.focusMode && c.focusMode.includes('continuous')) apply({ focusMode: 'continuous' });
+                };
+                focus();
+
+                const cameras = (await navigator.mediaDevices.enumerateDevices())
+                    .filter(d => d.kind === 'videoinput' && !/front|전면|user/i.test(d.label));
+                if (closed) return;
+                if (cameras.length > 1) {
+                    $('lens').hidden = false;
+                    $('lens').addEventListener('click', async () => {
+                        const current = track.getSettings().deviceId;
+                        const next = cameras[(cameras.findIndex(d => d.deviceId === current) + 1) % cameras.length];
+                        // 화면을 닫고 고른 카메라로 다시 열기
+                        localStorage.setItem('scanCameraId', next.deviceId);
+                        close();
+                        openCameraScanner(engine);
+                    });
+                }
                 const canvas = document.createElement('canvas');
                 const context = canvas.getContext('2d', { willReadFrequently: true });
                 const label = detector ? '내장 인식' : 'zxing-wasm';
-                $('engine').textContent = `${label} · ${video.videoWidth}×${video.videoHeight}`;
+                $('engine').textContent = `${label} · ${video.videoWidth}×${video.videoHeight} · ${track.label}`;
                 const startedAt = performance.now();
                 const tick = async () => {
                     if (closed) return;
