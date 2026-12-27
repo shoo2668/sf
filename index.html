@@ -1087,8 +1087,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.21 BETA";
-            const changelog = "AI 원본 주소를 보이는 그대로 저장하도록 프롬프트 수정 (시험)";
+            const version = "2.0.22 BETA";
+            const changelog = "검색 결과 없을 때 카드 생성 버튼 + 수동 주소 쉼표 수정";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -1696,7 +1696,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
             // 3. 주소를 기본 주소와 상세 주소로 분리 (쉼표 기준)
             const addressParts = fullAddress.split(',');
             const tempBaseAddress = addressParts[0] ? addressParts[0].trim() : '';
-            const tempDetailAddress = addressParts[1] ? addressParts[1].trim() : '';
+            const tempDetailAddress = addressParts.slice(1).join(',').trim();
 
             // ▼▼▼ [추가 시작] 주소 검증 로직 ▼▼▼
             showLoadingMessage('주소 검증 중...'); // 로딩 메시지 표시
@@ -2530,6 +2530,11 @@ const getCleanPhoneNumber = (phoneNumber) => {
     
     if (dataToRender.length === 0) {
         deliveryCardsContainer.innerHTML = '<p class="text-center text-gray-600 dark:text-gray-400 px-4">해당하는 항목이 없습니다.</p>';
+                // 송장번호로 검색한 경우에만 생성 버튼 표시 (전화번호·짧은 검색어 제외)
+                const term = String(searchTerm || '').replace(/[\s-]/g, '');
+                if (/^[A-Za-z0-9]{8,}$/.test(term) && !term.startsWith('0')) {
+                    deliveryCardsContainer.insertAdjacentHTML('beforeend', '<div class="px-4 mt-4 text-center"><button type="button" data-role="create-from-search" class="w-full px-4 py-3 bg-green-600 text-white rounded-lg">해당 번호로 카드 생성하기</button></div>');
+                }
         return;
     }
 
@@ -3727,6 +3732,18 @@ if (!tempApiKeyForLocalTest) {
                 document.head.appendChild(style);
             };
             setupCardDelete();
+            // 검색 결과가 없을 때: 검색한 송장번호를 채워서 수동 생성 창 열기
+            document.getElementById('delivery-cards-container').addEventListener('click', (event) => {
+                if (!event.target.closest('[data-role="create-from-search"]')) return;
+                const hawbNo = String(searchTerm || '').replace(/\s/g, '').toUpperCase();
+                // 새 카드(배송전)가 바로 보이도록 '전체'에서 검색 상태 유지
+                changeFilter('전체', '', true);
+                searchTerm = hawbNo;
+                invoiceNumberInput.value = hawbNo;
+                renderDeliveryCards('전체');
+                openManualAddModal();
+                document.getElementById('manual-hawb-input').value = hawbNo;
+            });
             setVersionInfo();
             setupDelegatedEventListeners();
 
