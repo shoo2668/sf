@@ -1082,8 +1082,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.19 BETA";
-            const changelog = "스캔 진동을 카메라 종료 후 실행";
+            const version = "2.0.20 BETA";
+            const changelog = "스캔 인식과 동시에 진동";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3915,8 +3915,8 @@ if (!tempApiKeyForLocalTest) {
                             }
                             if (closed) return;
                             if (code) {
-                                // 카메라가 꺼진 뒤에 진동 (아이폰은 미지원)
-                                setTimeout(() => triggerVibration([120, 80, 120]), 350);
+                                // 인식과 동시에 진동 (아이폰은 미지원)
+                                triggerVibration(250);
                                 close();
                                 changeFilter('전체', '', true);
                                 searchTerm = code;
