@@ -1082,8 +1082,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.15 BETA";
-            const changelog = "스캔 카메라 전환 + 연속 초점";
+            const version = "2.0.16 BETA";
+            const changelog = "스캔 시험용 상품 바코드 인식 추가";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3838,7 +3838,7 @@ if (!tempApiKeyForLocalTest) {
                     if (engine === 'native') {
                         if (!('BarcodeDetector' in window)) throw new Error('이 폰은 내장 인식을 지원하지 않습니다.');
                         const supported = await BarcodeDetector.getSupportedFormats();
-                        const formats = ['code_128', 'code_39', 'itf', 'qr_code'].filter(f => supported.includes(f));
+                        const formats = ['code_128', 'code_39', 'itf', 'qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e'].filter(f => supported.includes(f));
                         if (!formats.length) throw new Error('내장 인식에 필요한 바코드 형식이 없습니다.');
                         detector = new BarcodeDetector({ formats });
                     } else {
@@ -3909,7 +3909,7 @@ if (!tempApiKeyForLocalTest) {
                                 code = found.length ? found[0].rawValue : '';
                             } else {
                                 const found = await ZXingWASM.readBarcodes(context.getImageData(0, 0, canvas.width, canvas.height), {
-                                    formats: ['Code128', 'Code39', 'ITF', 'QRCode'], tryHarder: true, maxNumberOfSymbols: 1
+                                    formats: ['Code128', 'Code39', 'ITF', 'QRCode', 'EAN13', 'EAN8', 'UPCA', 'UPCE'], tryHarder: true, maxNumberOfSymbols: 1
                                 });
                                 code = found.length ? found[0].text : '';
                             }
