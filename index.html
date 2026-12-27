@@ -435,6 +435,16 @@ html.dark .special-addr-bg {
                         <!-- 구분선 -->
                         <hr class="my-4 border-gray-200 dark:border-gray-700">
 
+                        <div class="flex items-center justify-between">
+                            <h3 class="setting-section-title !mb-0">스캐너</h3>
+                            <select id="scanner-type" class="px-3 py-1 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200">
+                                <option value="external">외부 앱 (ZXing)</option>
+                                <option value="native">내장 인식</option>
+                                <option value="wasm">zxing-wasm</option>
+                            </select>
+                        </div>
+                        <hr class="my-4 border-gray-200 dark:border-gray-700">
+
                         <div>
                             <div class="flex items-center justify-between">
                                 <h3 class="setting-section-title !mb-0">위치 자동 갱신</h3>
@@ -1072,8 +1082,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.13 BETA";
-            const changelog = "아이폰은 앱 안 카메라 스캔 사용";
+            const version = "2.0.14 BETA";
+            const changelog = "스캐너 선택 추가 (외부 앱 / 내장 인식 / zxing-wasm)";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3776,7 +3786,7 @@ if (!tempApiKeyForLocalTest) {
                 document.head.appendChild(script);
             });
 
-            const openCameraScanner = async () => {
+            const openCameraScanner = async (engine) => {
                 if (document.getElementById('ios-scan-modal')) return;
                 const modal = document.createElement('div');
                 modal.id = 'ios-scan-modal';
@@ -3787,6 +3797,7 @@ if (!tempApiKeyForLocalTest) {
                         <div style="position:absolute;left:4%;right:4%;top:35%;height:30%;border:3px solid #ef4444;border-radius:10px;pointer-events:none"></div>
                     </div>
                     <p data-role="msg" class="text-sm">카메라를 여는 중…</p>
+                <p data-role="engine" class="text-xs opacity-70"></p>
                     <div style="display:flex;gap:8px;width:100%;max-width:20rem">
                         <button type="button" data-role="zoom" hidden class="flex-1 py-3 rounded-lg bg-gray-700">1배로</button>
                         <button type="button" data-role="torch" hidden class="flex-1 py-3 rounded-lg bg-gray-700">손전등</button>
@@ -3797,6 +3808,7 @@ if (!tempApiKeyForLocalTest) {
                 const video = modal.querySelector('video');
                 let stream = null;
                 let closed = false;
+                let detector = null;
 
                 const close = () => {
                     closed = true;
@@ -3815,7 +3827,15 @@ if (!tempApiKeyForLocalTest) {
                     if (closed) return close();
                     video.srcObject = stream;
                     await video.play();
-                    await loadScanEngine();
+                    if (engine === 'native') {
+                        if (!('BarcodeDetector' in window)) throw new Error('이 폰은 내장 인식을 지원하지 않습니다.');
+                        const supported = await BarcodeDetector.getSupportedFormats();
+                        const formats = ['code_128', 'code_39', 'itf', 'qr_code'].filter(f => supported.includes(f));
+                        if (!formats.length) throw new Error('내장 인식에 필요한 바코드 형식이 없습니다.');
+                        detector = new BarcodeDetector({ formats });
+                    } else {
+                        await loadScanEngine();
+                    }
                 } catch (error) {
                     $('msg').textContent = error.name === 'NotAllowedError' ? '카메라 권한이 필요합니다.' : `스캔을 시작할 수 없습니다: ${error.message}`;
                     return;
@@ -3843,6 +3863,9 @@ if (!tempApiKeyForLocalTest) {
 
                 const canvas = document.createElement('canvas');
                 const context = canvas.getContext('2d', { willReadFrequently: true });
+                const label = detector ? '내장 인식' : 'zxing-wasm';
+                $('engine').textContent = `${label} · ${video.videoWidth}×${video.videoHeight}`;
+                const startedAt = performance.now();
                 const tick = async () => {
                     if (closed) return;
                     const w = video.videoWidth, h = video.videoHeight;
@@ -3851,18 +3874,25 @@ if (!tempApiKeyForLocalTest) {
                         canvas.height = h * 0.30;
                         context.drawImage(video, w * 0.04, h * 0.35, w * 0.92, h * 0.30, 0, 0, canvas.width, canvas.height);
                         try {
-                            const found = await ZXingWASM.readBarcodes(context.getImageData(0, 0, canvas.width, canvas.height), {
-                                formats: ['Code128', 'Code39', 'ITF', 'QRCode'], tryHarder: true, maxNumberOfSymbols: 1
-                            });
+                            let code = '';
+                            if (detector) {
+                                const found = await detector.detect(canvas);
+                                code = found.length ? found[0].rawValue : '';
+                            } else {
+                                const found = await ZXingWASM.readBarcodes(context.getImageData(0, 0, canvas.width, canvas.height), {
+                                    formats: ['Code128', 'Code39', 'ITF', 'QRCode'], tryHarder: true, maxNumberOfSymbols: 1
+                                });
+                                code = found.length ? found[0].text : '';
+                            }
                             if (closed) return;
-                            const code = found.length && found[0].text;
                             if (code) {
                                 close();
                                 changeFilter('전체', '', true);
                                 searchTerm = code;
                                 invoiceNumberInput.value = code;
                                 renderDeliveryCards('전체');
-                                showToastMessage(`스캔: ${code}`);
+                                const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
+                    showToastMessage(`스캔: ${code} · ${label} · ${seconds}초`, 3500);
                                 return;
                             }
                         } catch (error) {
@@ -3875,8 +3905,17 @@ if (!tempApiKeyForLocalTest) {
                 tick();
             };
 
+            // 스캐너 선택 (아이폰은 외부 앱을 쓸 수 없음)
+            const scannerSelect = document.getElementById('scanner-type');
+            if (isIOS) scannerSelect.querySelector('[value="external"]').remove();
+            if (!('BarcodeDetector' in window)) scannerSelect.querySelector('[value="native"]').disabled = true;
+            const savedScanner = localStorage.getItem('scannerType');
+            const usable = [...scannerSelect.options].filter(o => !o.disabled).map(o => o.value);
+            scannerSelect.value = usable.includes(savedScanner) ? savedScanner : (isIOS ? 'wasm' : 'external');
+            scannerSelect.addEventListener('change', () => localStorage.setItem('scannerType', scannerSelect.value));
+
             const openBarcodeScanner = () => {
-                if (isIOS) return openCameraScanner();
+                if (scannerSelect.value !== 'external') return openCameraScanner(scannerSelect.value);
                 const returnUrlFormat = `https://shoo2668.github.io/sf/?hawb={CODE}&filter=전체&scan=${Date.now()}`;
                 const encodedReturnUrl = encodeURIComponent(returnUrlFormat);
                 const scannerUrl = `zxing://scan/?ret=${encodedReturnUrl}`;
