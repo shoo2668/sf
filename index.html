@@ -316,6 +316,9 @@ html.dark .special-addr-bg {
             color: #6b7280; /* gray-500 */
         }
         html.dark .completed-strikethrough { color: #9ca3af; }
+        /* 접혔을 때는 버튼 사이 간격을 없애 바깥 테두리를 정원으로 */
+        #fab-options:not(.expanded) > button,
+        #fab-options:not(.expanded) + #fab-main-button { margin: 0; }
         #fab-options button {
             width: 0;
             padding: 0;
@@ -1087,8 +1090,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.22 BETA";
-            const changelog = "검색 결과 없을 때 카드 생성 버튼 + 수동 주소 쉼표 수정";
+            const version = "2.0.23 BETA";
+            const changelog = "플로팅 버튼 테두리를 정원으로 수정";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
