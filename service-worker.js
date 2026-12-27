@@ -1,4 +1,4 @@
-const CACHE_NAME = 'delivery-sheet-cache-v1.9.0-update'; // 버전을 명확하게 올립니다.
+const CACHE_NAME = 'delivery-sheet-cache-v2.0.18';
 const urlsToCache = [
   '/sf/',
   '/sf/index.html',
@@ -32,11 +32,31 @@ self.addEventListener('install', event => {
 
 // [수정된 부분] 네트워크 우선 전략
 self.addEventListener('fetch', event => {
+  const request = event.request;
+  const url = new URL(request.url);
+  const isAppFile = request.method === 'GET' && url.origin === self.location.origin && url.pathname.startsWith('/sf/');
+
+  if (!isAppFile) {
+    event.respondWith(fetch(request).catch(() => caches.match(request)));
+    return;
+  }
+
+  // 앱 파일은 주소 뒤의 ?hawb= 등을 떼고 하나로 저장. /sf/ 와 /sf/index.html 은 같은 화면
+  const path = url.pathname === '/sf/' ? '/sf/index.html' : url.pathname;
+  const key = url.origin + path;
+
   event.respondWith(
-    fetch(event.request).catch(() => {
-      // 네트워크 요청이 실패하면 (오프라인) 캐시에서 반환
-      return caches.match(event.request);
-    })
+    // no-cache: 브라우저에 저장된 파일을 쓰기 전에 서버에 최신인지 확인
+    fetch(url.href, { cache: 'no-cache', credentials: 'same-origin' })
+      .then(response => {
+        if (response.ok) {
+          const copy = response.clone();
+          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(key, copy)));
+        }
+        return response;
+      })
+      // 오프라인: 마지막으로 받은 최신 파일
+      .catch(() => caches.match(key))
   );
 });
 
