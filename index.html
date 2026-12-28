@@ -1201,8 +1201,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.28 BETA";
-            const changelog = "배송 불가(사유) 처리 추가";
+            const version = "2.0.29 BETA";
+            const changelog = "[임시] 배송시트 사진 원본 그대로 전송";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -1449,11 +1449,17 @@ const sendCompletionNotification = (item) => {
             });
         };
 
+        // [임시] true: 배송시트 사진을 줄이거나 다시 압축하지 않고 원본 그대로 전송. false로 바꾸면 예전 방식
+        const USE_ORIGINAL_IMAGE = true;
         const resizeImage = (file) => {
     return new Promise((resolve, reject) => {
         const MAX_WIDTH = 1920;
         const reader = new FileReader();
         reader.onload = (event) => {
+            if (USE_ORIGINAL_IMAGE) {
+                ActivityLog.add('업로드', { original: true, kb: Math.round(file.size / 1024), mime: file.type });
+                return resolve({ file, data: event.target.result.split(',')[1], mimeType: file.type || 'image/jpeg' });
+            }
             const img = new Image();
             img.onload = () => {
                 let width = img.width;
@@ -3236,14 +3242,14 @@ const getCleanPhoneNumber = (phoneNumber) => {
         };
 
         const processApiRequest = async (resizedObject) => {
-            const { file, data: base64ImageData } = resizedObject;
+            const { file, data: base64ImageData, mimeType = 'image/jpeg' } = resizedObject;
             let lastError = null;
 
             for (let attempt = 1; attempt <= 3; attempt++) {
                 if (isScanCancelled) throw new Error("Scan cancelled");
                 try {
                     const payload = {
-                        contents: [{ role: "user", parts: [{ text: GEMINI_PROMPT }, { inlineData: { mimeType: 'image/jpeg', data: base64ImageData } }] }],
+                        contents: [{ role: "user", parts: [{ text: GEMINI_PROMPT }, { inlineData: { mimeType, data: base64ImageData } }] }],
                         generationConfig: { temperature: 0, responseMimeType: "application/json" }
                     };
                     // 1. 브라우저 저장소에서 키를 가져옴
