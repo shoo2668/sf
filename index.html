@@ -1201,8 +1201,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.27 BETA";
-            const changelog = "방문등록 주소 추가, 로N길 오변환 보정, 웹훅·송장복사 기록";
+            const version = "2.0.28 BETA";
+            const changelog = "배송 불가(사유) 처리 추가";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -1409,6 +1409,9 @@ const sendCompletionNotification = (item) => {
                         break;
                     case 'open-location-modal':
                         openDeliveryLocationModal(itemNo);
+                        break;
+                    case 'cancel-delivery':
+                        openUndeliveredModal(itemNo);
                         break;
                     case 'sign-delivery':
                         openSignatureModal(itemNo);
@@ -2523,6 +2526,46 @@ const getCleanPhoneNumber = (phoneNumber) => {
         };
         // ▲▲▲ [추가 끝] ▲▲▲
 
+        const openUndeliveredModal = (itemNo) => {
+            if (document.getElementById('undelivered-modal')) return;
+            const modal = document.createElement('div');
+            modal.id = 'undelivered-modal';
+            modal.className = 'fixed inset-0 flex items-center justify-center p-4';
+            modal.style.cssText = 'z-index:3000;background:rgba(0,0,0,0.5)';
+            const reasons = ['착불요금 미결제', '출입불가', '부재중', '익일배송요청', '직접입력'];
+            modal.innerHTML = `
+                <div class="w-full max-w-sm rounded-xl p-4 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200">
+                    <h3 class="text-base font-semibold mb-3">${labelOf(itemNo)}번 배송 불가 사유</h3>
+                    ${reasons.map((r, i) => `<label class="flex items-center space-x-3 p-3 mb-2 rounded-lg border border-gray-300 dark:border-gray-600"><input type="radio" name="undelivered-reason" value="${r}" ${i === 0 ? 'checked' : ''}><span>${r}</span></label>`).join('')}
+                    <input type="text" data-role="text" maxlength="40" placeholder="사유 입력" hidden class="w-full px-3 py-2 mb-2 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">
+                    <div class="flex gap-2 mt-2">
+                        <button type="button" data-role="cancel" class="flex-1 py-2 rounded-md bg-gray-200 dark:bg-gray-700">닫기</button>
+                        <button type="button" data-role="ok" class="flex-1 py-2 rounded-md bg-red-600 text-white">불가 처리</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(modal);
+            const $ = (role) => modal.querySelector(`[data-role="${role}"]`);
+            const selected = () => modal.querySelector('input[name="undelivered-reason"]:checked').value;
+            modal.addEventListener('change', () => {
+                $('text').hidden = selected() !== '직접입력';
+                if (!$('text').hidden) $('text').focus();
+            });
+            $('cancel').addEventListener('click', () => modal.remove());
+            $('ok').addEventListener('click', () => {
+                const reason = selected() === '직접입력' ? $('text').value.trim() : selected();
+                if (!reason) { showToastMessage('사유를 입력해 주세요.'); return; }
+                modal.remove();
+                // 고고엑스에도 입력해야 하므로 완료와 똑같이 송장번호 복사 + 웹훅
+                copyHawbOnComplete(itemNo);
+                const time = new Date().toLocaleString('ko-KR', dateTimeFormatOptions);
+                ActivityLog.add('배송불가', { no: labelOf(itemNo), reason });
+                handleStatusChange(itemNo, '완료', time, '배송불가', reason);
+                sortItemsByDistanceSilent();
+                const updatedItem = deliveryItems.find(i => i.uid === itemNo);
+                if (updatedItem) sendWebhook(updatedItem);
+            });
+        };
+
         const handleStatusChange = (itemNo, newStatus, completionTime = null, completionType = null, completionDetail = null) => {
             deliveryItems = deliveryItems.map(item => {
                 if (item.uid === itemNo) {
@@ -2656,6 +2699,11 @@ const getCleanPhoneNumber = (phoneNumber) => {
         return;
     }
 
+    if (currentFilter === '완료') {
+        const isTop = (item) => item.completionType === '배송불가' ? 0 : 1;
+        dataToRender = [...dataToRender].sort((a, b) => isTop(a) - isTop(b)); // 같은 그룹 안의 순서는 유지
+    }
+
     deliveryCardsContainer.innerHTML = dataToRender.map(data => {
         const selectedMap = localStorage.getItem('selectedMap') || 'naver';
         const mapButtonClass = selectedMap === 'naver' ? 'naver' : 'kakao';
@@ -2684,6 +2732,10 @@ const getCleanPhoneNumber = (phoneNumber) => {
         } else if (data.status === '완료') {
             cardClasses = 'bg-gray-200 dark:bg-gray-700 rounded-t-3xl rounded-bl-3xl border-2 border-gray-300 dark:border-gray-600';
         }
+
+        const isUndelivered = data.status === '완료' && data.completionType === '배송불가';
+        if (isUndelivered) cardClasses = 'bg-red-100 dark:bg-red-900/40 rounded-t-3xl rounded-bl-3xl border-2 border-red-500';
+        const escapeText = (v) => String(v || '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
         const showCompletedCard = !['전체', '배송전', '배송중'].includes(currentFilter) && data.status === '완료';
         const showInProgressButtons = !['전체', '배송전', '완료'].includes(currentFilter) && data.status === '배송중';
@@ -2746,7 +2798,9 @@ const getCleanPhoneNumber = (phoneNumber) => {
             const isEditableText = ['본인전달', '직접입력'].includes(data.completionType);
             const isSelectableLocation = !isEditableText && data.completionType !== '서명';
 
-            const completionDisplayHtml = data.completionType === '서명' && data.completionDetail 
+            const completionDisplayHtml = isUndelivered
+                ? `<span class="text-lg font-semibold text-red-700 dark:text-red-300">${escapeText(data.completionDetail)}</span>`
+                : data.completionType === '서명' && data.completionDetail 
                 ? `<span class="text-lg font-semibold text-gray-800 dark:text-gray-200 p-1 border border-dashed border-gray-400 dark:border-gray-500 rounded-md bg-gray-50 dark:bg-gray-600 inline-block">${data.completionDetail}</span>`
                 : (isEditableText || isSelectableLocation)
                     ? `<span data-action="edit-completion-detail" data-uid="${data.uid}" class="text-lg font-semibold text-gray-800 dark:text-gray-200 cursor-pointer">${data.completionType === '본인전달' ? (data.receiverNameKorean || '') : data.completionDetail}</span>`
@@ -2798,6 +2852,9 @@ const getCleanPhoneNumber = (phoneNumber) => {
                             <button data-action="identity-verification" data-uid="${data.uid}" class="flex-1 px-3 py-2 rounded-lg bg-green-500 text-white text-sm font-semibold hover:bg-green-600 transition-colors">본인전달</button>
                             <button data-action="open-location-modal" data-uid="${data.uid}" class="flex-1 px-3 py-2 rounded-lg bg-purple-500 text-white text-sm font-semibold hover:bg-purple-600 transition-colors">배송위치</button>
                             <button data-action="sign-delivery" data-uid="${data.uid}" class="flex-1 px-3 py-2 rounded-lg bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600 transition-colors">직접입력</button>
+                            <button data-action="cancel-delivery" data-uid="${data.uid}" aria-label="배송 불가" title="배송 불가" class="flex-shrink-0 w-11 py-2 rounded-lg border-2 border-red-500 text-red-600 dark:text-red-400 flex items-center justify-center">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>
+                            </button>
                         </div>
                     ` : ''}
                 </div>
