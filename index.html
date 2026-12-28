@@ -357,6 +357,10 @@ html.dark .special-addr-bg {
         const mask = (v) => String(v)
             .replace(/key=[^&\s"']+/g, 'key=***')
             .replace(/(?<!\d)(01\d|0\d{1,2})[-.\s]?\d{3,4}[-.\s]?(\d{4})(?!\d)/g, '$1-****-$2');
+        const maskPhone = (v) => {
+            const d = String(v).replace(/\D/g, '');
+            return d.length > 6 ? `${d.slice(0, 2)}…${d.slice(-4)} (${d.length}자리)` : d && '***';
+        };
         const showCount = () => {
             const el = document.getElementById('activity-log-count');
             if (el) el.textContent = `${read().length}건`;
@@ -366,7 +370,11 @@ html.dark .special-addr-bg {
                 const limit = Date.now() - KEEP_MS;
                 let list = read().filter(x => x.at > limit);
                 const entry = { at: Date.now(), type };
-                Object.entries(data).forEach(([k, v]) => { entry[k] = typeof v === 'string' ? mask(v).slice(0, 300) : v; });
+                const isPhoneEdit = data.field === '전화번호';
+                data = { ...data };
+                if (data.phone) data.phone = maskPhone(data.phone);
+                if (isPhoneEdit) { data.from = maskPhone(data.from); data.to = maskPhone(data.to); }
+                Object.entries(data).forEach(([k, v]) => { entry[k] = typeof v === 'string' ? (k === 'phone' || (isPhoneEdit && (k === 'from' || k === 'to')) ? v : mask(v).slice(0, 300)) : v; });
                 list.push(entry);
                 let text = JSON.stringify(list);
                 while (text.length > MAX_CHARS && list.length > 1) {
@@ -424,6 +432,14 @@ html.dark .special-addr-bg {
         window.addEventListener('error', e => add('오류', { message: e.message || '', line: e.lineno || 0 }));
         window.addEventListener('unhandledrejection', e => add('오류', { message: String(e.reason?.message || e.reason) }));
         document.addEventListener('DOMContentLoaded', showCount);
+        if (navigator.clipboard) {
+            const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+            navigator.clipboard.writeText = (text) => {
+                const done = write(text);
+                if (/^\s*SF\d{10,}\s*$/i.test(text)) done.then(() => add('송장복사', { hawb: text.trim() }), () => add('송장복사', { hawb: text.trim(), ok: false }));
+                return done;
+            };
+        }
         return { add, diff, exportFile, clear, showCount };
     })();
     </script>
@@ -1054,7 +1070,8 @@ const SPECIAL_ADDRESSES = [
     "상리1길 167",
     "상리1길 21",
     "선릉로69길 19",
-    "위례송파로 89"
+    "위례송파로 89",
+    "효행로707번길 7"
 ];
 
         // --- Helper functions ---
@@ -1184,8 +1201,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.26 BETA";
-            const changelog = "사용 기록 저장·내보내기";
+            const version = "2.0.27 BETA";
+            const changelog = "방문등록 주소 추가, 로N길 오변환 보정, 웹훅·송장복사 기록";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -1636,6 +1653,15 @@ const getCleanPhoneNumber = (phoneNumber) => {
         };
         
         const validateAddressWithKakao = async (baseAddress, detailAddress) => {
+            const result = await searchKakaoAddress(baseAddress, detailAddress);
+            if (result.validated || !baseAddress) return result;
+            const fixed = baseAddress.replace(/([가-힣]로)\s?(\d+)길\s+(\d+)$/, '$1 $2-$3');
+            if (fixed === baseAddress) return result;
+            const retry = await searchKakaoAddress(fixed, detailAddress);
+            return retry.validated ? retry : result;
+        };
+
+        const searchKakaoAddress = async (baseAddress, detailAddress) => {
             if (!baseAddress) {
                 return { baseAddress: '', detailAddress: detailAddress || '', validated: false };
             }
@@ -2483,26 +2509,17 @@ const getCleanPhoneNumber = (phoneNumber) => {
                 return;
             }
 
-            // ▼▼▼ [핵심 수정] 복잡한 fetch 대신, CORS 제약이 없는 간단한 이미지 로드 방식으로 변경 ▼▼▼
-            try {
-                // 1. 눈에 보이지 않는 이미지 객체를 하나 만듭니다.
-                const img = new Image();
-                
-                // 2. 이 이미지의 소스(src)를 우리가 호출하려는 웹훅 URL로 지정합니다.
-                //    브라우저는 이 "이미지"를 불러오기 위해 해당 URL로 GET 요청을 보냅니다.
-                //    이 요청 자체가 매크로드로이드의 트리거(신호)가 됩니다.
-                img.src = webhookUrl + (webhookUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
-
-                // 3. 성공/실패 여부와 관계없이 요청은 보내졌으므로, 사용자에게 피드백을 줍니다.
-                console.log(`웹훅 호출 시도 (항목 ${item.no}): ${webhookUrl}`);
-                showToastMessage(`${item.no}번 자동화 트리거 호출`);
-
-            } catch (error) {
-                // 이 방식은 거의 오류를 발생시키지 않지만, 만약을 위해 남겨둡니다.
-                console.error(`웹훅 호출 중 오류 (항목 ${item.no}):`, error);
-                showToastMessage(`자동화 트리거 호출 실패`, 3000);
-            }
-            // ▲▲▲ [수정 끝] ▲▲▲
+            // no-cors: 응답 내용은 못 읽지만, 서버까지 갔는지(전송 실패 여부)는 알 수 있음
+            // keepalive: 다른 앱으로 넘어가도 전송을 끝까지 진행
+            const url = webhookUrl + (webhookUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
+            const startedAt = Date.now();
+            showToastMessage(`${item.no}번 자동화 트리거 호출`);
+            fetch(url, { mode: 'no-cors', cache: 'no-store', keepalive: true })
+                .then(() => ActivityLog.add('웹훅', { no: item.no, ok: true, ms: Date.now() - startedAt }))
+                .catch(error => {
+                    ActivityLog.add('웹훅', { no: item.no, ok: false, ms: Date.now() - startedAt, message: error.message });
+                    showToastMessage(`${item.no}번 웹훅 전송 실패`, 3000);
+                });
         };
         // ▲▲▲ [추가 끝] ▲▲▲
 
@@ -2650,7 +2667,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
             : '';
         
         // ▼▼▼ [추가된 로직] 특별 주소 체크 ▼▼▼
-        const isSpecial = SPECIAL_ADDRESSES.some(addr => data.baseAddress && data.baseAddress.includes(addr));
+        const isSpecial = SPECIAL_ADDRESSES.some(addr => data.baseAddress && new RegExp(`${addr}(?!\\d)`).test(data.baseAddress));
         const specialClass = isSpecial ? 'special-addr-bg' : '';
         // ▲▲▲ [추가 끝] ▲▲▲
 
@@ -3226,7 +3243,7 @@ if (!tempApiKeyForLocalTest) {
                                 geminiItem.detailAddressKorean = geminiItem.detailAddressKorean.replace(/,/g, ' ');
                             }
 
-                            ActivityLog.add('AI인식', { no, hawb: geminiItem.hawbNo || '', raw: geminiItem.rawOcrAddress || '', base: geminiItem.baseAddressKorean || '', detail: geminiItem.detailAddressKorean || '', company: geminiItem.receiverCompanyName || '' });
+                            ActivityLog.add('AI인식', { no, hawb: geminiItem.hawbNo || '', raw: geminiItem.rawOcrAddress || '', base: geminiItem.baseAddressKorean || '', detail: geminiItem.detailAddressKorean || '', company: geminiItem.receiverCompanyName || '', phone: geminiItem.receiverPhone || '' });
                             const validationResult = await validateAddressWithKakao(geminiItem.baseAddressKorean, geminiItem.detailAddressKorean);
                             ActivityLog.add('주소검증', { no, ok: validationResult.validated, base: validationResult.baseAddress || '', detail: validationResult.detailAddress || '' });
                             geminiItem.baseAddressKorean = validationResult.baseAddress;
