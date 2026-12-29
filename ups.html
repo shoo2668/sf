@@ -35,8 +35,8 @@
 <div id="list"></div>
 
 <script>
-const version = "UPS 0.5 TEST";
-const changelog = "각 장 윗부분은 줄 그대로 받아쓰고 전화번호·담당자는 코드가 추출";
+const version = "UPS 0.6 TEST";
+const changelog = "윗부분을 칸마다 쪼개 받아써도 머리글·담당자를 가려냄";
 // 저장 이름은 모두 ups_ 로 시작. SF 앱의 gemini_api_key 는 읽기만 함
 const RESULT_KEY = 'ups_result_v1';
 const OWN_API_KEY = 'ups_gemini_api_key';
@@ -68,9 +68,10 @@ JSON only: {"page":2,"rows":["...","..."]}`;
 function fragmentFromRows(top) {
     const rows = [].concat(top.rows || []).map(String);
     let start = 0;
-    rows.forEach((r, i) => { if (i < 8 && /Signature|Shipment\s*Number|Tracking\s*Number|REMARK|Page\s*:|Print\s*Date/i.test(r)) start = i + 1; });
+    rows.forEach((r, i) => { if (i < 15 && /Signature|Shipment\s*Number|Tracking\s*Number|REMARK|Page\s*:|Print\s*Date/i.test(r)) start = i + 1; });
     const fragment = { fromRows: true, page: top.page, phone: '', contact: '', address: [] };
-    for (const row of rows.slice(start)) {
+    for (let i = start; i < rows.length; i++) {
+        const row = rows[i];
         if (/1Z[0-9A-Z]{8}|Total\s*:/i.test(row)) break;
         let text = row;
         const phone = text.match(/(?<![\d.,-])\d{9,14}(?![\d.,-])/);
@@ -78,11 +79,15 @@ function fragmentFromRows(top) {
         const origin = text.match(/^(.*?)Origin\s*:/i);
         if (origin) {
             fragment.contact = origin[1].replace(/\bN?DOC\b|P\/P|F\/D|공항\s*수금|\|/g, ' ').trim();
+            // "NDOC" / 이름 / "Origin:" 이 따로 적힌 경우: 바로 윗줄이 담당자
+            const name = (rows[i - 1] || '').trim();
+            if (!fragment.contact && /^Origin/i.test(row.trim()) && /^N?DOC$/i.test((rows[i - 2] || '').trim())
+                && fragment.address[fragment.address.length - 1] === name) fragment.contact = fragment.address.pop();
             continue;
         }
         text = text
             .replace(/SERVICE\s*:\s*\S*|WEIGHT\s*:\s*[\d.]*|Caton\s*:\s*\d*|\bTime\b/gi, ' ')
-            .replace(/(운임|창고료|관세|미수금)\s*:\s*[\d,]*/g, ' ')
+            .replace(/[가-힣]{2,4}\s*:\s*[\d,]*/g, ' ')
             .replace(/P\/P|F\/D|공항\s*수금|\bN?DOC\b|\|/g, ' ')
             .trim();
         // 남은 글자가 있으면 잘린 주소 줄로 봄
