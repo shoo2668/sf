@@ -490,6 +490,7 @@ html.dark .special-addr-bg {
                         <button id="scanAndGenerateButton" class="w-full sm:w-auto px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-opacity-50">스캔하여 카드 생성</button>
                     </div>
                     <div id="selected-files-display" class="mt-2 text-sm text-gray-600 dark:text-gray-400 text-center">선택된 파일 없음</div>
+                    <button type="button" id="copy-all-hawb-button" class="w-full mt-3 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500">송장번호 전체 복사</button>
                 </div>
 
                 <div id="data-management-container" class="w-full min-w-[320px] space-y-4 hidden">
@@ -1201,8 +1202,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.29 BETA";
-            const changelog = "[임시] 배송시트 사진 원본 그대로 전송";
+            const version = "2.0.30 BETA";
+            const changelog = "송장번호 전체 복사 버튼 추가";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -2508,6 +2509,23 @@ const getCleanPhoneNumber = (phoneNumber) => {
                     showToastMessage('송장번호 복사에 실패했습니다.', 2500);
                 });
             }
+        };
+
+        // 완료되지 않은 카드의 송장번호를 순번대로 한 줄에 하나씩 복사 (고고엑스 일괄 픽업 매크로용)
+        const copyAllHawbs = () => {
+            const targets = deliveryItems.filter(item => item.status !== '완료').sort((a, b) => a.no - b.no);
+            const hawbs = [...new Set(targets.map(item => normalizeHawb(item.hawbNo).toUpperCase()).filter(Boolean))];
+            if (hawbs.length === 0) {
+                showToastMessage('복사할 송장번호가 없습니다.');
+                return;
+            }
+            const missing = targets.filter(item => !normalizeHawb(item.hawbNo)).length;
+            navigator.clipboard.writeText(hawbs.join('\n')).then(() => {
+                showToastMessage(`송장번호 ${hawbs.length}개 복사 완료` + (missing ? ` (번호 없는 카드 ${missing}개 제외)` : ''), missing ? 4000 : 2000);
+            }).catch(err => {
+                console.error('송장번호 전체 복사 실패:', err);
+                showMessage('클립보드 복사에 실패했습니다.');
+            });
         };
 
         // ▼▼▼ [추가 시작] 웹훅 전송 함수 ▼▼▼
@@ -4602,6 +4620,7 @@ if (!tempApiKeyForLocalTest) {
 
             // ▼▼▼ [추가 시작] 수동 카드 추가 모달 이벤트 리스너 ▼▼▼
             manualAddCardButton.addEventListener('click', openManualAddModal);
+            document.getElementById('copy-all-hawb-button').addEventListener('click', () => { triggerVibration(); copyAllHawbs(); });
             manualAddCancelBtn.addEventListener('click', closeManualAddModal);
             manualAddCreateBtn.addEventListener('click', handleCreateManualCard);
             manualAddCardModal.addEventListener('click', (event) => {
