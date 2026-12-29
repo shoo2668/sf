@@ -35,8 +35,8 @@
 <div id="list"></div>
 
 <script>
-const version = "UPS 0.1 TEST";
-const changelog = "UPS 시트 인식 테스트 페이지 (SF 앱과 분리)";
+const version = "UPS 0.2 TEST";
+const changelog = "페이지 경계에서 잘린 칸의 아랫부분을 코드에서 이어 붙임";
 // 저장 이름은 모두 ups_ 로 시작. SF 앱의 gemini_api_key 는 읽기만 함
 const RESULT_KEY = 'ups_result_v1';
 const OWN_API_KEY = 'ups_gemini_api_key';
@@ -46,16 +46,17 @@ const PROMPT = `The images are pages of ONE continuous UPS "DELIVERY RECORD & CO
 
 Return TWO SEPARATE lists. NEVER pair a tracking number with a recipient block.
 
-1. "blocks": every recipient information block, top to bottom. A block is the box that has the money column (Total, P/P or F/D) on the left and the consignee name in bold, address lines and phone in the middle.
-   - A block is often cut by a page break: its upper part is at the bottom of one page and its lower part (phone, contact name, weight) is at the top of the next page, under the column header. Merge these two parts into ONE block. A lower part is never a block of its own.
+1. "blocks": every recipient information block that STARTS on a page, top to bottom. A block is the box that has the money column (Total, P/P or F/D) on the left and the consignee name in bold, address lines and phone in the middle. Give each block the "page" it starts on. A block cut off at the bottom of a page keeps only what is printed on that page.
 2. "trackings": every printed tracking number that starts with "1Z" (18 characters), top to bottom, exactly as printed. Include a number that appears at the very top or very bottom of a page.
+
+3. "fragments": look at the very TOP of every page, directly under the column header. If there are rows BEFORE the first tracking number or the first bold consignee name (for example only a phone number, a contact name, "NDOC", "Origin" or "WEIGHT"), they are the lower part of a block cut off on the previous page. Return one fragment per such page with its "page", and the "phone", "contact" (the name printed left of "Origin:") and "address" lines found there. Use "" or [] for what is not there. NEVER drop these rows and NEVER make them a block.
 
 Also return "pages" (the printed page numbers you saw) and "stop" (the number printed after "Stop:" at the end of the report, or null).
 
 Copy text exactly as printed. Do not translate and do not correct.
 
 JSON only:
-{"pages":[1,2],"stop":22,"blocks":[{"consignee":"","address":["",""],"phone":"","contact":""}],"trackings":["1Z..."]}`;
+{"pages":[1,2],"stop":22,"blocks":[{"page":1,"consignee":"","address":["",""],"phone":"","contact":""}],"fragments":[{"page":2,"address":[],"phone":"","contact":""}],"trackings":["1Z..."]}`;
 
 const $ = id => document.getElementById(id);
 let files = [];
@@ -111,6 +112,26 @@ function getApiKey() {
     return key;
 }
 
+// 각 장 맨 위의 조각을 앞 장에서 시작한 마지막 칸에 붙임. 빈 항목만 채우고 덮어쓰지 않음
+function mergeFragments(blocks, fragments) {
+    const notes = [], warnings = [];
+    for (const f of fragments) {
+        const address = [].concat(f.address || []).filter(Boolean);
+        if (!f.phone && !f.contact && !address.length) continue;
+        const target = blocks.filter(b => Number(b.page) === Number(f.page) - 1).pop();
+        if (!target) { warnings.push(`${f.page}장 맨 위 조각을 붙일 곳이 없음: ${[f.phone, f.contact, ...address].filter(Boolean).join(' ')}`); continue; }
+        for (const key of ['phone', 'contact']) {
+            if (!f[key]) continue;
+            if (!target[key]) target[key] = f[key];
+            else if (target[key] !== f[key]) warnings.push(`${blocks.indexOf(target) + 1}번의 ${key === 'phone' ? '전화번호' : '담당자'}가 두 값: ${target[key]} / ${f[key]}`);
+        }
+        const lines = [].concat(target.address || []);
+        target.address = lines.concat(address.filter(line => !lines.includes(line)));
+        notes.push(`${blocks.indexOf(target) + 1}번: ${f.page}장 위 내용을 이어 붙임`);
+    }
+    return { notes, warnings };
+}
+
 function el(tag, text, cls) {
     const node = document.createElement(tag);
     if (text) node.textContent = text;
@@ -124,7 +145,10 @@ function render(data, seconds) {
     const pages = Array.isArray(data.pages) ? data.pages.map(Number).sort((a, b) => a - b) : [];
     const stop = Number(data.stop) || null;
 
-    const problems = [];
+    const merged = mergeFragments(blocks, Array.isArray(data.fragments) ? data.fragments : []);
+
+    const problems = [...merged.warnings];
+    blocks.forEach((b, i) => { if (!b.phone) problems.push(`${i + 1}번 전화번호 없음 (잘렸는지 확인)`); });
     if (blocks.length !== trackings.length) problems.push(`정보 ${blocks.length}건과 송장번호 ${trackings.length}건의 수가 다름`);
     if (stop && trackings.length !== stop) problems.push(`Stop ${stop}건인데 송장번호는 ${trackings.length}건`);
     if (stop && blocks.length !== stop) problems.push(`Stop ${stop}건인데 정보는 ${blocks.length}건`);
@@ -137,7 +161,8 @@ function render(data, seconds) {
     const summary = el('div', '', 'box ' + (problems.length ? 'bad' : 'ok'));
     summary.textContent = [
         `정보 ${blocks.length} · 송장번호 ${trackings.length} · Stop ${stop ?? '못 읽음'} · ${seconds}초`,
-        ...(problems.length ? problems : ['개수와 검증 숫자 모두 맞음'])
+        ...(problems.length ? problems : ['개수와 검증 숫자 모두 맞음']),
+        ...merged.notes
     ].join('\n');
     $('status').replaceChildren(summary);
 
