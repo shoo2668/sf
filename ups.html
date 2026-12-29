@@ -11,6 +11,7 @@
   small { opacity: .65; }
   button, .pick { display: block; box-sizing: border-box; width: 100%; margin: 10px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: inherit; font: inherit; font-weight: 600; text-align: center; }
   button:disabled { opacity: .4; }
+  [hidden] { display: none !important; }
   input[type=file] { display: none; }
   .box { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; white-space: pre-line; }
   .ok { border-color: #16a34a; }
@@ -30,13 +31,14 @@
 </label>
 <div id="picked" class="box" hidden></div>
 <button id="run" disabled>인식하기</button>
+<button id="korean" hidden>한글 변환</button>
 <button id="copy" hidden>결과 원문 복사</button>
 <div id="status"></div>
 <div id="list"></div>
 
 <script>
-const version = "UPS 0.6 TEST";
-const changelog = "윗부분을 칸마다 쪼개 받아써도 머리글·담당자를 가려냄";
+const version = "UPS 0.7 TEST";
+const changelog = "주소·이름 한글 변환, 카카오 주소 확인, 전화번호 형식 정리";
 // 저장 이름은 모두 ups_ 로 시작. SF 앱의 gemini_api_key 는 읽기만 함
 const RESULT_KEY = 'ups_result_v1';
 const OWN_API_KEY = 'ups_gemini_api_key';
@@ -96,9 +98,133 @@ function fragmentFromRows(top) {
     return fragment;
 }
 
+// ---- 한글 변환 (SF 앱과 같은 방식을 이 파일 안에 복사해 둠) ----
+const KAKAO_API_KEY = '2342aad8b15d534cb60fb824f71a97f1';
+
+const KOREAN_PROMPT = `Convert recipient information of Korean delivery addresses into Korean.
+Input is a JSON array of {i, consignee, contact, address[]} printed in English/romanized Korean.
+
+"name": the recipient in Hangul. Korean person: surname first (KIM SUNG SOO -> 김성수). Foreigner: Hangul transliteration. Company: Korean transliteration or translation. "contact" may be cut off; prefer the complete one. Ignore leading dashes.
+
+Address: the lines are one address, split by the printer. Join words and numbers broken across lines. Lines often repeat the district or contain junk (a person name, barcode codes like "0E79 3D3J 7FG", the word Signature): ignore those.
+A road suffix cut short ("BEON-GI") means "beon-gil" (번길).
+"base": city/province + district + road name + building number only, e.g. "인천 연수구 한나루로105번길 68". Add the city only when the district makes it certain.
+"detail": everything else (apartment or building name, unit, floor). Never repeat the building number of "base". Use forms like "401동 1207호".
+Never invent or drop numbers.
+Fixed romanization mappings:
+- "yuram" -> "율암" (Target: Yuram-ri, Yuram-gil)
+- "baran" -> "발안" (Target: Baran-ro, Baran-ri)
+- "nongmangmal" -> "녹막말" (Target: Nongmangmal-gil)
+- "saeun" -> "사은" (Target: Saeun-ro)
+- "saemmaeul" -> "샘마을" (Target: Saemmaeul-gil)
+- "tteokjeongol" -> "떡전골" (Target: Tteokjeongol-ro)
+- "changyong" -> "창룡" (Target: Changyong-daero)
+- "central town" -> "센트럴타운" (Target: Central Town-ro)
+- "jageundollae" -> "작은돌래" (Target: Jageundollae-gil)
+- "nongogae" -> "논고개" (Target: Nongogae-ro)
+- "dongtansillicheon" -> "동탄신리천" (Target: Dongtansillicheon-ro)
+- "dongtangiheung"  -> "동탄기흥" (Target: Dongtangiheung-ro)
+- "songae" -> "손개" (Target: Songae-gil, Songae 1-gil, Songae 2-gil)
+- "baeyang" -> "배양" (Target: Baeyang-gil, Baeyangnam-gil, Baeyangbuk-gil)
+- "teoneokgol" -> "터넉골" (Target: Teoneokgol-ro)
+- "gohyanguibom" -> "고향의봄" (Target: Gohyanguibom-gil)
+- "donggo" -> "동오" (Target: Donggo 1-gil, Donggo 2-gil, Donggo 3-gil, Donggo 4-gil)
+- "donghwaseobugan" -> "동화서북안" (Target: Donghwaseobugan-gil)
+- "samgungmaeul" -> "삼국마을" (Target: Samgungmaeul-ro)
+- "haeun" -> "해운" (Target: Haeun-ro)
+- "jigot" -> "지곶"
+- "songok" -> "손곡"
+- "guseong" -> "구성"
+- "sunoeul" -> "수노을"
+- "3.1 manse" -> "3.1만세"
+- "samam" -> "삼암"
+- "dalmajiro" -> "달맞이로"
+
+Return one item per input, same "i".
+JSON only: {"items":[{"i":1,"name":"","base":"","detail":""}]}`;
+
+const formatSinglePhoneNumber = (phoneNumber) => {
+            if (typeof phoneNumber !== 'string' || !phoneNumber) return '';
+            let cleaned = phoneNumber.replace(/\D/g, '');
+
+            // ▼▼▼ [수정] 0082로 시작하면 0082를 0으로 변경 (008210->010, 00822->02, 008231->031 모두 해결) ▼▼▼
+            if (cleaned.startsWith('0082')) { 
+                cleaned = '0' + cleaned.substring(4); 
+            }
+            // ▲▲▲ [수정 끝] ▲▲▲
+            
+            else if (cleaned.startsWith('+82010')) { cleaned = '010' + cleaned.substring(6); }
+            else if (cleaned.startsWith('82010')) { cleaned = '010' + cleaned.substring(5); }
+            else if (cleaned.startsWith('+8210')) { cleaned = '010' + cleaned.substring(5); }
+            else if (cleaned.startsWith('8210')) { cleaned = '010' + cleaned.substring(4); }
+            else if (cleaned.startsWith('8201') && cleaned.length > 4 && cleaned[4] !== '0') { cleaned = '010' + cleaned.substring(4); }
+            else if (cleaned.startsWith('82') && cleaned.length > 2) { cleaned = '0' + cleaned.substring(2); }
+            else if (cleaned.length >= 7 && cleaned.length <= 11 && !cleaned.startsWith('0')) { cleaned = '0' + cleaned; }
+            
+            if (cleaned.startsWith('010') && cleaned.length === 11) return cleaned.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3');
+            if (cleaned.startsWith('02')) {
+                if (cleaned.length === 9) return cleaned.replace(/(\d{2})(\d{3})(\d{4})/, '$1-$2-$3');
+                if (cleaned.length === 10) return cleaned.replace(/(\d{2})(\d{4})(\d{4})/, '$1-$2-$3');
+            }
+            if (cleaned.startsWith('031') && cleaned.length === 11) return cleaned.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3');
+            if (cleaned.startsWith('070') && cleaned.length === 11) return cleaned.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3');
+            if (cleaned.length === 10) return cleaned.replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3');
+            if (cleaned.length === 9) return cleaned.replace(/(\d{2})(\d{3})(\d{4})/, '$1-$2-$3');
+            if (cleaned.length === 8) return cleaned.replace(/(\d{4})(\d{4})/, '$1-$2');
+            if (cleaned.length === 7) return cleaned.replace(/(\d{3})(\d{4})/, '$1-$2');
+
+            return cleaned;
+        };
+
+const sourceOf = b => [b.consignee, ...[].concat(b.address || [])].join('|');
+
+async function searchKakao(address) {
+    if (!address) return null;
+    try {
+        const response = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(address)}`, {
+            headers: { 'Authorization': `KakaoAK ${KAKAO_API_KEY}` }
+        });
+        if (!response.ok) return null;
+        const doc = (await response.json()).documents?.[0];
+        if (!doc) return null;
+        return doc.road_address ? doc.road_address.address_name : doc.address.address_name;
+    } catch (e) {
+        return null;
+    }
+}
+
+async function toKorean(key, blocks) {
+    const input = blocks.map((b, i) => ({ i: i + 1, consignee: b.consignee, contact: b.contact, address: b.address }));
+    const reply = JSON.parse(await askGemini(key, [{ text: KOREAN_PROMPT }, { text: JSON.stringify(input) }]));
+    const items = Array.isArray(reply.items) ? reply.items : [];
+    return Promise.all(blocks.map(async (b, i) => {
+        const item = items.find(x => Number(x.i) === i + 1);
+        if (!item) return null;
+        const found = await searchKakao(item.base);
+        return { source: sourceOf(b), name: item.name || '', base: found || item.base || '', detail: item.detail || '', checked: !!found };
+    }));
+}
+
+// 지금 화면의 칸들을 한글로 바꿔 결과에 저장
+async function convert(key, seconds) {
+    $('korean').hidden = true;
+    $('status').append(el('div', '한글 변환 중…', 'box'));
+    try {
+        const data = JSON.parse(lastText);
+        data.korean = await toKorean(key, lastBlocks);
+        lastText = JSON.stringify(data, null, 2);
+        render(data, seconds);
+        try { localStorage.setItem(RESULT_KEY, JSON.stringify({ text: lastText, seconds })); } catch (e) {}
+    } catch (error) {
+        $('status').lastChild.textContent = `한글 변환 실패: ${error.message}`;
+        $('korean').hidden = false;
+    }
+}
+
 const $ = id => document.getElementById(id);
 let files = [];
 let lastText = '';
+let lastBlocks = [];
 
 $('version').textContent = `${version} · ${changelog}`;
 
@@ -261,16 +387,20 @@ function render(data, seconds) {
     const dup = trackings.filter((t, i) => trackings.indexOf(t) !== i);
     if (dup.length) problems.push(`중복 번호: ${dup.join(', ')}`);
 
+    const korean = Array.isArray(data.korean) ? data.korean : [];
     const summary = el('div', '', 'box ' + (problems.length ? 'bad' : 'ok'));
     summary.textContent = [
         `정보 ${blocks.length} · 송장번호 ${trackings.length} · Stop ${stop ?? '못 읽음'} · ${seconds}초`,
         ...(problems.length ? problems : ['개수와 검증 숫자 모두 맞음']),
+        ...(korean.length ? [`카카오에서 찾은 주소 ${korean.filter(k => k && k.checked).length}/${blocks.length}`] : []),
         ...merged.notes,
         ...fixedNotes
     ].join('\n');
     $('status').replaceChildren(summary);
 
     // 수가 다르면 밀려서 짝지어지므로 짝짓지 않고 따로 보여줌
+    lastBlocks = blocks;
+    $('korean').hidden = !blocks.length || blocks.every((b, i) => korean[i] && korean[i].source === sourceOf(b));
     const paired = blocks.length === trackings.length;
     const cards = [];
     const count = Math.max(blocks.length, trackings.length);
@@ -280,8 +410,18 @@ function render(data, seconds) {
         head.append(el('span', String(i + 1), 'no'), el('b', b.consignee || '(이름 없음)'));
         card.append(head);
         if (tn !== undefined) card.append(el('div', tn + (isValidTracking(tn) ? '' : '  ⚠️'), 'tn'));
-        card.append(el('div', [].concat(b.address || []).join(' / ')));
-        card.append(el('div', [b.phone, b.contact].filter(Boolean).join(' · ')));
+        const original = [].concat(b.address || []).join(' / ');
+        const ko = korean[i] && korean[i].source === sourceOf(b) ? korean[i] : null;
+        const phones = formatSinglePhoneNumber(b.phone || '');
+        if (ko) {
+            if (ko.name) head.lastChild.textContent = ko.name;
+            card.append(el('div', [ko.base, ko.detail].filter(Boolean).join(', ') + (ko.checked ? '' : '  ⚠️ 주소 확인')));
+            card.append(el('div', phones));
+            card.append(el('small', [b.consignee, original, b.contact].filter(Boolean).join(' · ')));
+        } else {
+            card.append(el('div', original));
+            card.append(el('div', [phones, b.contact].filter(Boolean).join(' · ')));
+        }
         return card;
     };
     if (paired) {
@@ -327,12 +467,21 @@ $('run').addEventListener('click', async () => {
         render(data, seconds);
         $('copy').hidden = false;
         try { localStorage.setItem(RESULT_KEY, JSON.stringify({ text: lastText, seconds })); } catch (e) {}
+        await convert(key, seconds);
     } catch (error) {
         $('status').replaceChildren(el('div', `실패: ${error.message}`, 'box bad'));
         $('copy').hidden = !lastText;
     } finally {
         $('run').disabled = false;
     }
+});
+
+$('korean').addEventListener('click', async () => {
+    const key = getApiKey();
+    if (!key) return;
+    let seconds = 0;
+    try { seconds = JSON.parse(localStorage.getItem(RESULT_KEY)).seconds; } catch (e) {}
+    await convert(key, seconds);
 });
 
 $('copy').addEventListener('click', async () => {
