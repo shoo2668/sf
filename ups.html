@@ -35,8 +35,8 @@
 <div id="list"></div>
 
 <script>
-const version = "UPS 0.3 TEST";
-const changelog = "각 장 윗부분만 따로 읽어 잘린 칸 연결, 송장번호 O→0 보정(검증 통과 시)";
+const version = "UPS 0.4 TEST";
+const changelog = "잘린 조각이 가짜 칸이 되는 문제 수정, 다른 칸이 섞인 조각 버림";
 // 저장 이름은 모두 ups_ 로 시작. SF 앱의 gemini_api_key 는 읽기만 함
 const RESULT_KEY = 'ups_result_v1';
 const OWN_API_KEY = 'ups_gemini_api_key';
@@ -46,7 +46,7 @@ const PROMPT = `The images are pages of ONE continuous UPS "DELIVERY RECORD & CO
 
 Return TWO SEPARATE lists. NEVER pair a tracking number with a recipient block.
 
-1. "blocks": every recipient information block that STARTS on a page, top to bottom. A block is the box that has the money column (Total, P/P or F/D) on the left and the consignee name in bold, address lines and phone in the middle. Give each block the "page" it starts on. A block cut off at the bottom of a page keeps only what is printed on that page.
+1. "blocks": every recipient information block that STARTS on a page, top to bottom. A block is the box that has the money column (Total, P/P or F/D) on the left and the consignee name in bold, address lines and phone in the middle. Give each block the "page" it starts on. A block cut off at the bottom of a page keeps only what is printed on that page. The rows at the top of a page that continue a block from the previous page are NOT a block: never list them in "blocks".
 2. "trackings": every printed tracking number that starts with "1Z" (18 characters), top to bottom, exactly as printed. Include a number that appears at the very top or very bottom of a page.
 
 Also return "pages" (the printed page numbers you saw) and "stop" (the number printed after "Stop:" at the end of the report, or null).
@@ -144,24 +144,53 @@ function getApiKey() {
     return key;
 }
 
+// AI가 읽은 칸과 조각을 정리: 가짜 칸은 조각으로, 다른 칸이 섞인 조각은 버림
+function cleanUp(rawBlocks, rawFragments) {
+    const isPhone = v => String(v || '').replace(/\D/g, '').length >= 8;
+    const lines = v => [].concat(v || []).filter(Boolean);
+    const tidy = item => {
+        const copy = { ...item, address: lines(item.address) };
+        // 전화번호가 담당자 칸에 들어간 경우 바로잡음
+        if (!isPhone(copy.phone)) {
+            const digits = /^[0-9+\- ]+$/.test(copy.contact || '') && isPhone(copy.contact);
+            copy.phone = digits ? copy.contact : '';
+            if (digits) copy.contact = '';
+        }
+        return copy;
+    };
+    const all = rawBlocks.map(tidy);
+    // 주소가 없는 칸은 잘린 조각으로 봄
+    const blocks = all.filter(b => b.address.length);
+    const fragments = all.filter(b => !b.address.length).concat(rawFragments.map(tidy));
+    // 같은 장의 진짜 칸에서 새어 나온 내용 제거
+    const usable = fragments.map(f => {
+        const same = blocks.filter(b => Number(b.page) === Number(f.page));
+        const copied = f.address.length && same.some(b => f.address.every(l => b.address.includes(l)));
+        if (copied) return null;
+        const phone = same.some(b => b.phone && b.phone === f.phone) ? '' : f.phone;
+        const contact = same.some(b => b.contact && b.contact === f.contact) ? '' : f.contact;
+        return { ...f, phone, contact };
+    }).filter(Boolean);
+    return { blocks, fragments: usable };
+}
+
 // 각 장 맨 위의 조각을 앞 장에서 시작한 마지막 칸에 붙임. 빈 항목만 채우고 덮어쓰지 않음
 function mergeFragments(blocks, fragments) {
-    const notes = [], warnings = [];
+    const notes = new Set(), warnings = new Set();
     for (const f of fragments) {
-        const address = [].concat(f.address || []).filter(Boolean);
-        if (!f.phone && !f.contact && !address.length) continue;
+        if (!f.phone && !f.contact && !f.address.length) continue;
         const target = blocks.filter(b => Number(b.page) === Number(f.page) - 1).pop();
-        if (!target) { warnings.push(`${f.page}장 맨 위 조각을 붙일 곳이 없음: ${[f.phone, f.contact, ...address].filter(Boolean).join(' ')}`); continue; }
+        if (!target) { warnings.add(`${f.page}장 맨 위 조각을 붙일 곳이 없음: ${[f.phone, f.contact, ...f.address].filter(Boolean).join(' ')}`); continue; }
+        const no = blocks.indexOf(target) + 1;
         for (const key of ['phone', 'contact']) {
             if (!f[key]) continue;
-            if (!target[key]) target[key] = f[key];
-            else if (target[key] !== f[key]) warnings.push(`${blocks.indexOf(target) + 1}번의 ${key === 'phone' ? '전화번호' : '담당자'}가 두 값: ${target[key]} / ${f[key]}`);
+            if (!target[key]) { target[key] = f[key]; notes.add(`${no}번: ${f.page}장 위 내용을 이어 붙임`); }
+            else if (target[key] !== f[key]) warnings.add(`${no}번의 ${key === 'phone' ? '전화번호' : '담당자'}가 두 값: ${target[key]} / ${f[key]}`);
         }
-        const lines = [].concat(target.address || []);
-        target.address = lines.concat(address.filter(line => !lines.includes(line)));
-        notes.push(`${blocks.indexOf(target) + 1}번: ${f.page}장 위 내용을 이어 붙임`);
+        const extra = f.address.filter(line => !target.address.includes(line));
+        if (extra.length) { target.address = target.address.concat(extra); notes.add(`${no}번: ${f.page}장 위 주소를 이어 붙임`); }
     }
-    return { notes, warnings };
+    return { notes: [...notes], warnings: [...warnings] };
 }
 
 function el(tag, text, cls) {
@@ -172,7 +201,7 @@ function el(tag, text, cls) {
 }
 
 function render(data, seconds) {
-    const blocks = Array.isArray(data.blocks) ? data.blocks : [];
+    const { blocks, fragments } = cleanUp(Array.isArray(data.blocks) ? data.blocks : [], Array.isArray(data.fragments) ? data.fragments : []);
     const fixedNotes = [];
     const trackings = (Array.isArray(data.trackings) ? data.trackings : []).map((raw, i) => {
         const t = String(raw).replace(/\s/g, '').toUpperCase();
@@ -187,7 +216,7 @@ function render(data, seconds) {
     const pages = Array.isArray(data.pages) ? data.pages.map(Number).sort((a, b) => a - b) : [];
     const stop = Number(data.stop) || null;
 
-    const merged = mergeFragments(blocks, Array.isArray(data.fragments) ? data.fragments : []);
+    const merged = mergeFragments(blocks, fragments);
 
     const problems = [...merged.warnings, ...[].concat(data.topFailed || []).map(n => `윗부분 읽기 실패: ${n}`)];
     blocks.forEach((b, i) => { if (!b.phone) problems.push(`${i + 1}번 전화번호 없음 (잘렸는지 확인)`); });
