@@ -35,8 +35,8 @@
 <div id="list"></div>
 
 <script>
-const version = "UPS 0.4 TEST";
-const changelog = "잘린 조각이 가짜 칸이 되는 문제 수정, 다른 칸이 섞인 조각 버림";
+const version = "UPS 0.5 TEST";
+const changelog = "각 장 윗부분은 줄 그대로 받아쓰고 전화번호·담당자는 코드가 추출";
 // 저장 이름은 모두 ups_ 로 시작. SF 앱의 gemini_api_key 는 읽기만 함
 const RESULT_KEY = 'ups_result_v1';
 const OWN_API_KEY = 'ups_gemini_api_key';
@@ -57,13 +57,39 @@ JSON only:
 {"pages":[1,2],"stop":22,"blocks":[{"page":1,"consignee":"","address":["",""],"phone":"","contact":""}],"trackings":["1Z..."]}`;
 
 // 각 장 윗부분만 잘라 보낼 때 쓰는 지시
-const TOP_PROMPT = `This is the TOP PART of one page of a UPS "DELIVERY RECORD & COD REPORT".
-Return the printed "Page:" number as "page".
-Look directly under the column header (Shipment Number / TrackingNumber / REMARK / Signature).
-If the first thing there is a row with a phone number, a contact name, "NDOC", "Origin" or "WEIGHT" (the lower part of a block cut off on the previous page), return its "phone", "contact" (the name printed left of "Origin:") and "address" lines.
-Read ONLY the rows above the first barcode. If the first thing under the header is a barcode with a "1Z" number, or a bold consignee name, return empty values.
-Copy exactly as printed.
-JSON only: {"page":2,"phone":"","contact":"","address":[]}`;
+const TOP_PROMPT = `This is the TOP PART of one page of a printed delivery report.
+Transcribe EVERY printed line, from the very top of the image to the bottom, one array item per line, reading each row left to right across all columns.
+Do not skip, merge, judge or summarize any line. Include the row directly under the column header, even if it touches the header line.
+Include barcode number lines (starting with "1Z").
+Also return the printed "Page:" number as "page".
+JSON only: {"page":2,"rows":["...","..."]}`;
+
+// 받아쓴 줄에서 앞 장에서 넘어온 조각(머리글 아래 ~ 첫 송장번호 전)을 뽑음
+function fragmentFromRows(top) {
+    const rows = [].concat(top.rows || []).map(String);
+    let start = 0;
+    rows.forEach((r, i) => { if (i < 8 && /Signature|Shipment\s*Number|Tracking\s*Number|REMARK|Page\s*:|Print\s*Date/i.test(r)) start = i + 1; });
+    const fragment = { fromRows: true, page: top.page, phone: '', contact: '', address: [] };
+    for (const row of rows.slice(start)) {
+        if (/1Z[0-9A-Z]{8}|Total\s*:/i.test(row)) break;
+        let text = row;
+        const phone = text.match(/(?<![\d.,-])\d{9,14}(?![\d.,-])/);
+        if (phone && !fragment.phone) { fragment.phone = phone[0]; text = text.replace(phone[0], ' '); }
+        const origin = text.match(/^(.*?)Origin\s*:/i);
+        if (origin) {
+            fragment.contact = origin[1].replace(/\bN?DOC\b|P\/P|F\/D|공항\s*수금|\|/g, ' ').trim();
+            continue;
+        }
+        text = text
+            .replace(/SERVICE\s*:\s*\S*|WEIGHT\s*:\s*[\d.]*|Caton\s*:\s*\d*|\bTime\b/gi, ' ')
+            .replace(/(운임|창고료|관세|미수금)\s*:\s*[\d,]*/g, ' ')
+            .replace(/P\/P|F\/D|공항\s*수금|\bN?DOC\b|\|/g, ' ')
+            .trim();
+        // 남은 글자가 있으면 잘린 주소 줄로 봄
+        if (/[A-Za-z가-힣]{2}/.test(text)) fragment.address.push(text);
+    }
+    return fragment;
+}
 
 const $ = id => document.getElementById(id);
 let files = [];
@@ -166,10 +192,11 @@ function cleanUp(rawBlocks, rawFragments) {
     const usable = fragments.map(f => {
         const same = blocks.filter(b => Number(b.page) === Number(f.page));
         const copied = f.address.length && same.some(b => f.address.every(l => b.address.includes(l)));
-        if (copied) return null;
+        // 받아쓴 줄에서 뽑은 조각은 겹친 주소만 버리고 전화번호·담당자는 살림
+        if (copied && !f.fromRows) return null;
         const phone = same.some(b => b.phone && b.phone === f.phone) ? '' : f.phone;
         const contact = same.some(b => b.contact && b.contact === f.contact) ? '' : f.contact;
-        return { ...f, phone, contact };
+        return { ...f, address: copied ? [] : f.address, phone, contact };
     }).filter(Boolean);
     return { blocks, fragments: usable };
 }
@@ -201,7 +228,7 @@ function el(tag, text, cls) {
 }
 
 function render(data, seconds) {
-    const { blocks, fragments } = cleanUp(Array.isArray(data.blocks) ? data.blocks : [], Array.isArray(data.fragments) ? data.fragments : []);
+    const { blocks, fragments } = cleanUp(Array.isArray(data.blocks) ? data.blocks : [], data.tops ? data.tops.map(fragmentFromRows) : Array.isArray(data.fragments) ? data.fragments : []);
     const fixedNotes = [];
     const trackings = (Array.isArray(data.trackings) ? data.trackings : []).map((raw, i) => {
         const t = String(raw).replace(/\s/g, '').toUpperCase();
@@ -288,7 +315,7 @@ $('run').addEventListener('click', async () => {
         lastText = text;
         const data = JSON.parse(text);
         // 1장 위에는 앞 장이 없으므로 버림
-        data.fragments = tops.filter(t => t && Number(t.page) > 1);
+        data.tops = tops.filter(t => t && Number(t.page) > 1);
         data.topFailed = topFailed;
         lastText = JSON.stringify(data, null, 2);
         const seconds = Math.round((Date.now() - started) / 1000);
