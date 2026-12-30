@@ -189,7 +189,7 @@ html.dark .special-addr-bg {
             overflow: hidden;
         }
 
-        .signature-modal, .confirmation-modal, .smart-edit-modal, .number-jump-modal {
+        .signature-modal, .confirmation-modal, .smart-edit-modal, .number-jump-modal, .history-modal {
             position: fixed;
             inset: 0;
             display: flex;
@@ -205,7 +205,7 @@ html.dark .special-addr-bg {
         #confirmation-modal { z-index: 100 !important; }
 
         /* ▼▼▼ [수정] 모달 배경색에 CSS 변수 적용 ▼▼▼ */
-        .signature-modal-content, .confirmation-modal-content, .smart-edit-modal-content, .number-jump-modal-content {
+        .signature-modal-content, .confirmation-modal-content, .smart-edit-modal-content, .number-jump-modal-content, .history-modal-content {
             background-color: var(--modal-bg);
             border-radius: 0.5rem;
             box-shadow: 0 10px 15px rgba(0,0,0,0.1), 0 2px 4px rgba(0,0,0,0.06);
@@ -217,6 +217,8 @@ html.dark .special-addr-bg {
             flex-direction: column;
             overflow: hidden;
         }
+
+        #history-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 
         #smart-edit-scroll-area, #number-jump-list {
             -webkit-overflow-scrolling: touch;
@@ -599,6 +601,7 @@ html.dark .special-addr-bg {
                                 <button id="exportDataButton" class="w-10 h-10 flex items-center justify-center rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></svg>
                                 </button>
+                                <button type="button" id="history-button" class="h-10 px-3 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 text-sm font-medium">지난 기록</button>
                                 <label for="importDataInput" class="w-10 h-10 flex items-center justify-center rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 cursor-pointer">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>
                                 </label>
@@ -691,6 +694,20 @@ html.dark .special-addr-bg {
             <div class="flex justify-end mt-6">
                 <button id="number-jump-close" class="px-4 py-2 bg-gray-400 dark:bg-gray-600 text-white rounded-md hover:bg-gray-500 dark:hover:bg-gray-500 text-sm font-medium">닫기</button>
             </div>
+        </div>
+    </div>
+
+    <div id="history-modal" class="history-modal" style="display: none;">
+        <div class="history-modal-content" style="height: calc(100vh - 3rem);">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center space-x-2">
+                    <button type="button" id="history-back" class="px-2 py-1 text-xl text-gray-600 dark:text-gray-300">←</button>
+                    <h2 id="history-title" class="text-xl font-semibold text-gray-800 dark:text-gray-200"></h2>
+                </div>
+                <button type="button" id="history-export" class="px-3 py-1.5 bg-blue-600 text-white rounded-md text-sm font-medium">내보내기</button>
+            </div>
+            <input type="search" id="history-search" placeholder="번호·이름·주소·송장번호·전화" class="mb-2 w-full px-3 py-2 rounded-md border border-gray-300 dark:border-gray-600 bg-transparent text-sm text-gray-800 dark:text-gray-200">
+            <div id="history-body"></div>
         </div>
     </div>
 
@@ -1204,8 +1221,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.32 BETA";
-            const changelog = "리 지번 주소 도로명 지어내기 방지, 송장번호 자릿수 틀리면 다시 읽기(주황색), 실패 시 ⚠️, 궐리사 추가";
+            const version = "2.0.33 BETA";
+            const changelog = "저장 버튼은 앱 안에 보관(7일), 설정에 '지난 기록' 추가";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3558,34 +3575,118 @@ if (!tempApiKeyForLocalTest) {
         }
     });
     
+    // 지난 기록: 저장 버튼을 누른 날짜로 앱 안에 최근 7일치를 보관 (보기 전용)
+    const HISTORY_KEY = 'deliveryHistory';
+    const HISTORY_DAYS = 7;
+    const historyModal = document.getElementById('history-modal');
+    const historyBody = document.getElementById('history-body');
+    const historyTitle = document.getElementById('history-title');
+    const historySearch = document.getElementById('history-search');
+    const historyBack = document.getElementById('history-back');
+    const historyExport = document.getElementById('history-export');
+    let historyDate = null;
+
+    const readHistory = () => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || {}; } catch (e) { return {}; } };
+    const esc = (v) => String(v || '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+    const dateLabel = (date) => {
+        const [y, m, d] = date.split('-').map(Number);
+        return `${m}/${d} (${'일월화수목금토'[new Date(y, m - 1, d).getDay()]})`;
+    };
+
     exportDataButton.addEventListener('click', () => {
         if (deliveryItems.length === 0) { showMessage("저장할 데이터가 없습니다."); return; }
-        try {
-            const now = new Date();
-            const year = now.getFullYear();
-            const month = String(now.getMonth() + 1).padStart(2, '0');
-            const day = String(now.getDate()).padStart(2, '0');
-            const hours = String(now.getHours()).padStart(2, '0');
-            const minutes = String(now.getMinutes()).padStart(2, '0');
-            const seconds = String(now.getSeconds()).padStart(2, '0');
-            
-            const formattedDateTime = `${year}-${month}-${day}_${hours}-${minutes}-${seconds}`;
-            const fileName = `SF-${formattedDateTime}.json`;
-
-            const dataStr = JSON.stringify(deliveryItems, null, 2);
-            const blob = new Blob([dataStr], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = fileName;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-            showToastMessage(`데이터가 '${fileName}' 파일로 저장되었습니다.`);
-        } catch (error) {
-            showMessage(`데이터 저장 중 오류가 발생했습니다: ${error.message}`, "오류");
+        const today = new Date().toLocaleDateString('sv-SE');
+        const saved = readHistory()[today];
+        if (!saved) return saveHistory(today);
+        openConfirmationModal(`${dateLabel(today)} 기록 ${saved.length}건이 이미 있습니다. 지금 목록 ${deliveryItems.length}건으로 덮어쓸까요?`, () => saveHistory(today));
+    });
+    const saveHistory = (today) => {
+        const history = readHistory();
+        history[today] = deliveryItems;
+        const dates = Object.keys(history).sort();
+        dates.splice(0, dates.length - HISTORY_DAYS).forEach(date => delete history[date]);
+        // 공간이 모자라면 오래된 날짜부터 지움
+        while (true) {
+            try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); break; }
+            catch (error) {
+                const oldest = Object.keys(history).sort()[0];
+                if (oldest === today) { showMessage(`저장 공간이 부족합니다: ${error.message}`, "오류"); return; }
+                delete history[oldest];
+            }
         }
+        showToastMessage(`${dateLabel(today)} 기록 ${deliveryItems.length}건을 앱에 저장했습니다.`);
+    };
+
+    const renderHistory = () => {
+        const history = readHistory();
+        const detail = historyDate !== null;
+        historyTitle.textContent = detail ? dateLabel(historyDate) : '지난 기록';
+        historyBack.style.display = historyExport.style.display = historySearch.style.display = detail ? '' : 'none';
+        if (!detail) {
+            const dates = Object.keys(history).sort().reverse();
+            historyBody.innerHTML = dates.map(date => `
+                <button type="button" data-date="${esc(date)}" class="w-full flex justify-between items-center py-3 px-1 border-b border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200">
+                    <span class="font-semibold">${dateLabel(date)}</span>
+                    <span class="text-sm text-gray-500 dark:text-gray-400">${history[date].length}건 · 완료 ${history[date].filter(i => i.status === '완료' && i.completionType !== '배송불가').length}</span>
+                </button>`).join('') || '<p class="text-gray-500 dark:text-gray-400 text-center py-6">저장된 기록이 없습니다.<br>저장 버튼을 누르면 여기에 쌓입니다.</p>';
+            return;
+        }
+        const term = historySearch.value.replace(/[\s-]/g, '').toLowerCase();
+        const items = [...(history[historyDate] || [])].sort((a, b) => a.no - b.no).filter(i => !term || String(i.no) === term
+            || [i.hawbNo, i.receiverNameKorean, i.companyNameKorean, i.baseAddress, i.detailAddress, i.receiverTelephoneNo]
+                .some(v => String(v || '').replace(/[\s-]/g, '').toLowerCase().includes(term)));
+        historyBody.innerHTML = items.map(i => {
+            const done = i.completionType === '본인전달' ? i.receiverNameKorean : (i.completionDetail || i.completionType);
+            const state = i.status === '완료' ? [done || '완료', formatCompletionTime(i.deliveryCompletionTime)].filter(Boolean).join(' ') : i.status;
+            return `
+                <div class="py-2 px-1 border-b border-gray-200 dark:border-gray-700 text-sm text-gray-700 dark:text-gray-300">
+                    <div class="flex justify-between"><span class="font-bold text-base text-gray-900 dark:text-gray-100">${esc(i.no)} ${esc(i.receiverNameKorean)}</span><span class="${i.completionType === '배송불가' ? 'text-red-500' : 'text-blue-600 dark:text-blue-400'}">${esc(state)}</span></div>
+                    <div>${esc([i.baseAddress, i.detailAddress].filter(Boolean).join(', '))}</div>
+                    ${i.companyNameKorean ? `<div class="text-gray-500 dark:text-gray-400">${esc(i.companyNameKorean)}</div>` : ''}
+                    <div class="flex justify-between text-gray-500 dark:text-gray-400"><span>${esc(i.hawbNo)}</span><a href="tel:${esc(i.receiverTelephoneNo)}" class="underline">${esc(i.receiverTelephoneNo)}</a></div>
+                </div>`;
+        }).join('') || '<p class="text-gray-500 dark:text-gray-400 text-center py-6">검색 결과가 없습니다.</p>';
+    };
+
+    const closeHistory = () => {
+        historyModal.style.display = 'none';
+        document.body.classList.remove('modal-open');
+    };
+
+    document.getElementById('history-button').addEventListener('click', () => {
+        historyDate = null;
+        renderHistory();
+        historyModal.style.display = 'flex';
+        document.body.classList.add('modal-open');
+        history.pushState({ historyOpen: true }, '');
+    });
+    historyBody.addEventListener('click', (event) => {
+        const row = event.target.closest('button[data-date]');
+        if (!row) return;
+        historyDate = row.dataset.date;
+        historySearch.value = '';
+        renderHistory();
+        historyBody.scrollTop = 0;
+        history.pushState({ historyDetail: true }, '');
+    });
+    historySearch.addEventListener('input', renderHistory);
+    historyBack.addEventListener('click', () => history.back());
+    // 바깥을 누르면 닫기 (쌓아둔 뒤로가기 기록도 같이 정리)
+    historyModal.addEventListener('click', (event) => { if (event.target === historyModal) history.go(historyDate === null ? -1 : -2); });
+
+    historyExport.addEventListener('click', () => {
+        const items = readHistory()[historyDate];
+        if (!items) return;
+        const fileName = `SF-${historyDate}.json`;
+        const url = URL.createObjectURL(new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToastMessage(`데이터가 '${fileName}' 파일로 저장되었습니다.`);
     });
 
     importDataInput.addEventListener('change', (event) => {
@@ -4462,6 +4563,7 @@ if (!tempApiKeyForLocalTest) {
                 if (mainContent && mainContent.contains(event.target)) scrollableElement = mainContent;
                 else if (smartEditScroll && smartEditScroll.contains(event.target)) scrollableElement = smartEditScroll;
                 else if (numberJumpList && numberJumpList.contains(event.target)) scrollableElement = numberJumpList;
+                else if (historyBody.contains(event.target)) scrollableElement = historyBody;
 
                 // ▼▼▼ [수정] 이벤트가 취소 가능한 경우에만 preventDefault()를 호출하도록 변경 ▼▼▼
                 if ((scrollableElement && scrollableElement.scrollTop === 0) || !scrollableElement) {
@@ -4480,6 +4582,12 @@ if (!tempApiKeyForLocalTest) {
 
             history.pushState(null, '', location.href);
             window.addEventListener('popstate', (event) => {
+                if (historyModal.style.display === 'flex') {
+                    // 날짜 화면 → 목록 → 닫기
+                    if (historyDate !== null && event.state?.historyOpen) { historyDate = null; renderHistory(); }
+                    else closeHistory();
+                    return;
+                }
                 if (smartEditModal.style.display === 'flex') {
                     const modalContent = smartEditModal.querySelector('.smart-edit-modal-content');
                     document.body.classList.remove('modal-open');
