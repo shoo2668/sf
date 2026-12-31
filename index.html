@@ -46,6 +46,13 @@ html.dark .special-addr-bg {
     border-radius: 0.5rem; /* 8px */
     box-shadow: var(--card-shadow);
 }
+/* 펼친 메뉴: 제목은 파란 띠, 세부 메뉴는 안쪽 상자 */
+.menu-group[open] > summary { background-color: #dbeafe; color: #1e40af; border-radius: .5rem; margin: .5rem -.5rem 0; padding-left: .5rem; padding-right: .5rem; }
+.menu-group[open] > summary span { color: #1e40af; }
+.menu-group[open] > div { background-color: #f1f5f9; border: 1px solid #e2e8f0; border-radius: .5rem; padding: .75rem; margin: .5rem 0 .75rem; }
+html.dark .menu-group[open] > summary, html.dark .menu-group[open] > summary span { color: #bfdbfe; }
+html.dark .menu-group[open] > summary { background-color: #1e3a8a; }
+html.dark .menu-group[open] > div { background-color: rgba(0, 0, 0, .25); border-color: #4b5563; }
 .setting-section-title {
     font-size: 1rem; /* 16px */
     font-weight: 600;
@@ -1216,8 +1223,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.34 BETA";
-            const changelog = "메뉴 정리, 확인 필요 주소 ⚠️, 송장번호 전체 복사 대상 확대, 지난 기록 닫기";
+            const version = "2.0.35 BETA";
+            const changelog = "펼친 메뉴 색상 구분";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
