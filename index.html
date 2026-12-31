@@ -1223,8 +1223,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.36 BETA";
-            const changelog = "줄바꿈으로 잘린 주소는 코드로 이어 다시 변환";
+            const version = "2.0.37 BETA";
+            const changelog = "원문에 없는 번길은 길로 되돌림";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -1776,6 +1776,15 @@ JSON only: [{"no":1,"hawbNo":""}]`;
             if (pair && !/(dong|room|rm|no|apt|unit|ho)[.\s#]*$/i.test(text.slice(0, pair.index + pair[1].length))) return true;
             const hasRoad = /[가-힣\d](로|길)(?=\s|\d|$)/.test(String(aiBase || ''));
             return !!aiBase && !hasRoad && !/(^|[^a-z])ri([^a-z]|$)/i.test(text);
+        };
+
+        // 원문은 "N-gil"인데 AI가 "N번길"로 만든 경우만 "N길"로 되돌림
+        const dropInventedBeon = (raw, base) => {
+            const text = String(raw || '').replace(/\s*⏎\s*/g, ' ');
+            return String(base || '').replace(/(로)\s?(\d+)번길/, (match, ro, n) => {
+                const plain = new RegExp(`(^|\\D)${n}[\\s-]*gil`, 'i').test(text);
+                return plain && !/b[eu]on|bun|번/i.test(text) ? `${ro}${n}길` : match;
+            });
         };
 
         const validateAddressWithKakao = async (baseAddress, detailAddress) => {
@@ -3447,6 +3456,11 @@ if (!tempApiKeyForLocalTest) {
                             }
 
                             ActivityLog.add('AI인식', { no, hawb: geminiItem.hawbNo || '', raw: geminiItem.rawOcrAddress || '', base: geminiItem.baseAddressKorean || '', detail: geminiItem.detailAddressKorean || '', company: geminiItem.receiverCompanyName || '', phone: geminiItem.receiverPhone || '' });
+                            const fixedBase = dropInventedBeon(geminiItem.rawOcrAddress, geminiItem.baseAddressKorean);
+                            if (geminiItem.baseAddressKorean && fixedBase !== geminiItem.baseAddressKorean) {
+                                ActivityLog.add('번길수정', { no: geminiItem.no, before: geminiItem.baseAddressKorean, base: fixedBase });
+                                geminiItem.baseAddressKorean = fixedBase;
+                            }
                             const suspect = isSuspectAddress(geminiItem.rawOcrAddress, geminiItem.baseAddressKorean);
                             const validationResult = await validateAddressWithKakao(geminiItem.baseAddressKorean, geminiItem.detailAddressKorean);
                             ActivityLog.add('주소검증', { no, ok: validationResult.validated, base: validationResult.baseAddress || '', detail: validationResult.detailAddress || '' });
