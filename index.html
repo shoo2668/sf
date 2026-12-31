@@ -968,11 +968,9 @@ const GEMINI_PROMPT = `Analyze the provided images (one or more) containing deli
     *   **STEP 1 (DATA INTEGRITY): Extract Raw OCR Address.** 
         - "rawOcrAddress": a pure TRANSCRIPTION of the receiver address block, exactly as printed
         - NONE of the FIX rules, dictionary mappings or translations below may be applied to "rawOcrAddress"
-        - Keep repeated place names, odd spacing, typos and broken words or numbers exactly as printed
-        - Mark every printed line break with " ⏎ " and do not join the lines
-        - Example: two printed lines "PUNGDEOKCHE" and "ON-RO 12" -> "rawOcrAddress": "PUNGDEOKCHE ⏎ ON-RO 12"
+        - Keep repeated place names, odd spacing and typos exactly as printed
         
-    *   **All FIX rules below apply ONLY when building "baseAddressKorean" and "detailAddressKorean"** (join the lines marked by " ⏎ " there, and never output "⏎" in those fields)
+    *   **All FIX rules below apply ONLY when building "baseAddressKorean" and "detailAddressKorean"**
         
     *   **FIX BROKEN NUMBERS (CRITICAL):**
         - Detect numbers split across lines or by spaces within the address block.
@@ -1223,8 +1221,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.39 BETA";
-            const changelog = "잘린 단어 때문에 다시 번역하던 기능 제거";
+            const version = "2.0.40 BETA";
+            const changelog = "원본 주소의 줄바꿈 표시 지시 제거 (시험)";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
