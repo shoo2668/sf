@@ -492,13 +492,23 @@ html.dark .special-addr-bg {
                         <button id="scanAndGenerateButton" class="w-full sm:w-auto px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-opacity-50">스캔하여 카드 생성</button>
                     </div>
                     <div id="selected-files-display" class="mt-2 text-sm text-gray-600 dark:text-gray-400 text-center">선택된 파일 없음</div>
-                    <button type="button" id="copy-all-hawb-button" class="w-full mt-3 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500">송장번호 전체 복사</button>
+                    <div class="flex space-x-2 mt-3">
+                        <button id="manual-add-card-button" class="flex-1 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500">새 카드 생성</button>
+                        <button type="button" id="copy-all-hawb-button" class="flex-1 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500">송장번호 전체 복사</button>
+                    </div>
                 </div>
 
                 <div id="data-management-container" class="w-full min-w-[320px] space-y-4 hidden">
-                    <!-- ▼▼▼ [수정] 환경설정 섹션 (테마, 지도, 데이터 통합) ▼▼▼ -->
-                    <div class="setting-section">
-                        <!-- 테마 설정 항목 -->
+                    <div class="setting-section flex space-x-2">
+                        <button type="button" id="exportDataButton" class="flex-1 h-11 rounded-lg bg-blue-600 text-white text-sm font-semibold">저장</button>
+                        <button type="button" id="history-button" class="flex-1 h-11 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 text-sm font-medium">지난 기록</button>
+                    </div>
+
+                    <div class="setting-section !py-0">
+                        <details class="menu-group border-b last:border-b-0 border-gray-200 dark:border-gray-700">
+                            <summary class="py-3 cursor-pointer text-gray-800 dark:text-gray-200"><span class="font-semibold">화면</span><span class="ml-2 text-xs text-gray-500 dark:text-gray-400">테마 · 항상 켜기</span></summary>
+                            <div class="pb-3">
+<!-- 테마 설정 항목 -->
                         <div class="flex items-center justify-between">
                             <h3 class="setting-section-title !mb-0">테마</h3>
                             <div class="flex items-center">
@@ -522,11 +532,23 @@ html.dark .special-addr-bg {
                                 </div>
                             </div>
                         </div>
-
-                        <!-- 구분선 -->
-                        <hr class="my-4 border-gray-200 dark:border-gray-700">
-
-                        <!-- 지도 설정 항목 -->
+<hr class="my-3 border-gray-200 dark:border-gray-700">
+<div>
+                            <div class="flex items-center justify-between">
+                                <h3 class="setting-section-title !mb-0">화면 항상 켜기</h3>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" id="wake-lock-toggle" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-gray-300 dark:bg-gray-600 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                                </label>
+                            </div>
+                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">앱이 화면에 보이는 동안 꺼지지 않음</p>
+                        </div>
+                            </div>
+                        </details>
+                        <details class="menu-group border-b last:border-b-0 border-gray-200 dark:border-gray-700">
+                            <summary class="py-3 cursor-pointer text-gray-800 dark:text-gray-200"><span class="font-semibold">지도·스캔</span><span class="ml-2 text-xs text-gray-500 dark:text-gray-400">지도 · 스캐너 · 위치 갱신</span></summary>
+                            <div class="pb-3">
+<!-- 지도 설정 항목 -->
                         <div class="flex items-center justify-between">
                             <h3 class="setting-section-title !mb-0">지도</h3>
                             <div id="map-selection-container" class="flex space-x-1 rounded-lg bg-gray-100 dark:bg-gray-700 p-1">
@@ -534,11 +556,8 @@ html.dark .special-addr-bg {
                                 <button data-map="kakao" class="map-select-btn px-4 py-1 text-sm font-semibold rounded-md transition-colors">카카오</button>
                             </div>
                         </div>
-
-                        <!-- 구분선 -->
-                        <hr class="my-4 border-gray-200 dark:border-gray-700">
-
-                        <div class="flex items-center justify-between">
+<hr class="my-3 border-gray-200 dark:border-gray-700">
+<div class="flex items-center justify-between">
                             <h3 class="setting-section-title !mb-0">스캐너</h3>
                             <select id="scanner-type" class="px-3 py-1 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200">
                                 <option value="external">외부 앱 (ZXing)</option>
@@ -546,22 +565,8 @@ html.dark .special-addr-bg {
                                 <option value="wasm">zxing-wasm</option>
                             </select>
                         </div>
-                        <hr class="my-4 border-gray-200 dark:border-gray-700">
-
-                        <div>
-                            <div class="flex items-center justify-between">
-                                <h3 class="setting-section-title !mb-0">사용 기록</h3>
-                                <span id="activity-log-count" class="text-sm text-gray-500 dark:text-gray-400">0건</span>
-                            </div>
-                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">폰에만 저장 · 7일 지나면 삭제</p>
-                            <div class="flex space-x-2 mt-2">
-                                <button type="button" id="export-log-button" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium">로그 내보내기</button>
-                                <button type="button" id="clear-log-button" class="flex-1 px-4 py-2 bg-gray-500 text-white rounded-md text-sm font-medium">로그 지우기</button>
-                            </div>
-                        </div>
-                        <hr class="my-4 border-gray-200 dark:border-gray-700">
-
-                        <div>
+<hr class="my-3 border-gray-200 dark:border-gray-700">
+<div>
                             <div class="flex items-center justify-between">
                                 <h3 class="setting-section-title !mb-0">위치 자동 갱신</h3>
                                 <label class="relative inline-flex items-center cursor-pointer">
@@ -580,67 +585,51 @@ html.dark .special-addr-bg {
                                 </select>
                             </div>
                         </div>
-                        <hr class="my-4 border-gray-200 dark:border-gray-700">
-
-                        <div>
-                            <div class="flex items-center justify-between">
-                                <h3 class="setting-section-title !mb-0">화면 항상 켜기</h3>
-                                <label class="relative inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" id="wake-lock-toggle" class="sr-only peer">
-                                    <div class="w-11 h-6 bg-gray-300 dark:bg-gray-600 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
-                                </label>
                             </div>
-                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">앱이 화면에 보이는 동안 꺼지지 않음</p>
-                        </div>
-                        <hr class="my-4 border-gray-200 dark:border-gray-700">
-
-                        <!-- 데이터 관리 항목 -->
-                        <div class="flex items-center justify-between">
-                            <h3 class="setting-section-title !mb-0">데이터 관리</h3>
-                            <div class="flex items-center space-x-2">
-                                <button id="exportDataButton" class="w-10 h-10 flex items-center justify-center rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></svg>
-                                </button>
-                                <button type="button" id="history-button" class="h-10 px-3 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 text-sm font-medium">지난 기록</button>
-                                <label for="importDataInput" class="w-10 h-10 flex items-center justify-center rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 cursor-pointer">
+                        </details>
+                        <details class="menu-group border-b last:border-b-0 border-gray-200 dark:border-gray-700">
+                            <summary class="py-3 cursor-pointer text-gray-800 dark:text-gray-200"><span class="font-semibold">데이터</span><span class="ml-2 text-xs text-gray-500 dark:text-gray-400">불러오기 · CSV · 로그</span></summary>
+                            <div class="pb-3">
+<div class="flex items-center justify-between">
+                                    <h3 class="setting-section-title !mb-0">파일에서 불러오기</h3>
+                                    <label for="importDataInput" class="w-10 h-10 flex items-center justify-center rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 cursor-pointer">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>
                                 </label>
-                                <input type="file" id="importDataInput" class="hidden" accept=".json"/>
+                                    <input type="file" id="importDataInput" class="hidden" accept=".json"/>
+                                </div>
+<hr class="my-3 border-gray-200 dark:border-gray-700">
+<button id="csv-ai-import-button" class="w-full px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500">CSV 데이터로 카드추가</button>
+<hr class="my-3 border-gray-200 dark:border-gray-700">
+<div>
+                            <div class="flex items-center justify-between">
+                                <h3 class="setting-section-title !mb-0">사용 기록</h3>
+                                <span id="activity-log-count" class="text-sm text-gray-500 dark:text-gray-400">0건</span>
+                            </div>
+                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">폰에만 저장 · 7일 지나면 삭제</p>
+                            <div class="flex space-x-2 mt-2">
+                                <button type="button" id="export-log-button" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium">로그 내보내기</button>
+                                <button type="button" id="clear-log-button" class="flex-1 px-4 py-2 bg-gray-500 text-white rounded-md text-sm font-medium">로그 지우기</button>
                             </div>
                         </div>
-
-                        <!-- ▼▼▼ [추가 시작] 수동 카드 추가 UI ▼▼▼ -->
-                        <hr class="my-4 border-gray-200 dark:border-gray-700">
-                        <div>
-                            <h3 class="setting-section-title">수동 카드 추가</h3>
-                            <button id="manual-add-card-button" class="w-full px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500">새 카드 생성</button>
-                            <button id="csv-ai-import-button" class="w-full mt-2 px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500">CSV 데이터로 카드추가</button>
-                        </div>
-                        <!-- ▲▲▲ [추가 끝] ▲▲▲ -->
-
-                        <!-- 구분선 -->
-                        <hr class="my-4 border-gray-200 dark:border-gray-700">
-
-                        <!-- ▼▼▼ [추가 시작] 웹훅 설정 UI ▼▼▼ -->
-                        <div>
+                            </div>
+                        </details>
+                        <details class="menu-group border-b last:border-b-0 border-gray-200 dark:border-gray-700">
+                            <summary class="py-3 cursor-pointer text-gray-800 dark:text-gray-200"><span class="font-semibold">고급</span><span class="ml-2 text-xs text-gray-500 dark:text-gray-400">웹훅 · API 키</span></summary>
+                            <div class="pb-3">
+<div>
                             <h3 class="setting-section-title">웹훅 (자동화)</h3>
                             <div class="flex items-center space-x-2">
                                 <input type="url" id="webhook-url-input" placeholder="웹훅 URL을 입력하세요" class="flex-grow px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 focus:ring-blue-500 focus:border-blue-500">
                                 <button id="save-webhook-url-button" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm font-medium">저장</button>
                             </div>
                         </div>
-                        <!-- ▲▲▲ [추가 끝] ▲▲▲ -->
-
-                         <hr class="my-4 border-gray-200 dark:border-gray-700">
-<div>
-    <h3 class="setting-section-title">API 설정</h3>
-    <button id="reset-api-key-btn" class="w-full px-4 py-2 bg-gray-500 text-white rounded-md hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-400">Gemini API 키 삭제 (재입력)</button>
-</div>
+<hr class="my-3 border-gray-200 dark:border-gray-700">
+<button id="reset-api-key-btn" class="w-full px-4 py-2 bg-gray-500 text-white rounded-md hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-400">Gemini API 키 삭제 (재입력)</button>
+                            </div>
+                        </details>
                     </div>
 
-                    <!-- 앱 초기화 섹션 -->
                     <div class="setting-section">
-                        <h3 class="setting-section-title">앱 초기화</h3>
                         <button id="clearAllCardsButton" class="w-full px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500">모든 카드 삭제</button>
                     </div>
                 </div>
@@ -704,7 +693,10 @@ html.dark .special-addr-bg {
                     <button type="button" id="history-back" class="px-2 py-1 text-xl text-gray-600 dark:text-gray-300">←</button>
                     <h2 id="history-title" class="text-xl font-semibold text-gray-800 dark:text-gray-200"></h2>
                 </div>
-                <button type="button" id="history-export" class="px-3 py-1.5 bg-blue-600 text-white rounded-md text-sm font-medium">내보내기</button>
+                <div class="flex items-center space-x-2">
+                    <button type="button" id="history-export" class="px-3 py-1.5 bg-blue-600 text-white rounded-md text-sm font-medium">내보내기</button>
+                    <button type="button" id="history-close" class="px-3 py-1.5 bg-gray-400 dark:bg-gray-600 text-white rounded-md text-sm font-medium">닫기</button>
+                </div>
             </div>
             <input type="search" id="history-search" placeholder="번호·이름·주소·송장번호·전화" class="mb-2 w-full px-3 py-2 rounded-md border border-gray-300 dark:border-gray-600 bg-transparent text-sm text-gray-800 dark:text-gray-200">
             <div id="history-body"></div>
@@ -1000,6 +992,8 @@ const GEMINI_PROMPT = `Analyze the provided images (one or more) containing deli
         - Always apply these specific mappings to fix common Romanization errors:
         - "yuram" -> "율암" (Target: Yuram-ri, Yuram-gil)
         - "gwollisa" -> "궐리사" (Target: Gwollisa-ro)
+        - "gyeonggi-daero" / "gyeonggidaero" -> "경기대로" (a road name, never "경기도대로")
+        - **BLDG / APT:** "Bldg. N" is the building (N동) and "Apt. N" is the unit (N호), in any printed order. Example: "Apt. 1203, Bldg. 105" -> "105동 1203호".
         - "baran" -> "발안" (Target: Baran-ro, Baran-ri)
         - "nongmangmal" -> "녹막말" (Target: Nongmangmal-gil)
         - "saeun" -> "사은" (Target: Saeun-ro)
@@ -1091,7 +1085,8 @@ const SPECIAL_ADDRESSES = [
     "상리1길 21",
     "선릉로69길 19",
     "위례송파로 89",
-    "효행로707번길 7"
+    "효행로707번길 7",
+    "향남로39번길 19"
 ];
 
         // --- Helper functions ---
@@ -1221,8 +1216,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.33 BETA";
-            const changelog = "저장 버튼은 앱 안에 보관(7일), 설정에 '지난 기록' 추가";
+            const version = "2.0.34 BETA";
+            const changelog = "메뉴 정리, 확인 필요 주소 ⚠️, 송장번호 전체 복사 대상 확대, 지난 기록 닫기";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -1694,6 +1689,7 @@ const getCleanPhoneNumber = (phoneNumber) => {
 "detail": the rest (building name, dong, ho). Never invent or drop numbers or names.
 "company", "name": in Hangul ("" if the input is empty).
 A "-RI" name with a lot number and no road name: "base" is eup/myeon + 리 + number. Never invent a road name.
+"Bldg. N" is N동 and "Apt. N" is N호, in any printed order.
 Fixed romanization mappings:
 ${dictionary}
 JSON only: [{"i":0,"base":"","detail":"","company":"","name":""}]`;
@@ -1750,6 +1746,16 @@ JSON only: [{"no":1,"hawbNo":""}]`;
                 ActivityLog.add('송장재확인', { no: item.no, before: item.hawbNo, after: after.toUpperCase(), ok });
                 if (ok) item.hawbNo = item.hawbReread = after.toUpperCase();
             });
+        };
+
+        // 잘못 읽었을 수 있는 주소: 쉼표로 붙은 번호(28,18,Dongtan) 또는 도로명이 빠진 결과(리 지번 제외)
+        const isSuspectAddress = (raw, aiBase) => {
+            const text = String(raw || '').replace(/\s*⏎\s*/g, ' ');
+            // 앞 숫자가 동·호수(Room 309, DONG 1501)면 쉼표 번호로 보지 않음
+            const pair = /(^|[^\d-])\d{1,4}\s?,\s?\d{1,3}\s?,\s?[A-Za-z]/.exec(text);
+            if (pair && !/(dong|room|rm|no|apt|unit|ho)[.\s#]*$/i.test(text.slice(0, pair.index + pair[1].length))) return true;
+            const hasRoad = /[가-힣\d](로|길)(?=\s|\d|$)/.test(String(aiBase || ''));
+            return !!aiBase && !hasRoad && !/(^|[^a-z])ri([^a-z]|$)/i.test(text);
         };
 
         const validateAddressWithKakao = async (baseAddress, detailAddress) => {
@@ -2603,9 +2609,9 @@ JSON only: [{"no":1,"hawbNo":""}]`;
             }
         };
 
-        // 완료되지 않은 카드의 송장번호를 순번대로 한 줄에 하나씩 복사 (고고엑스 일괄 픽업 매크로용)
+        // 모든 카드의 송장번호를 순번대로 한 줄에 하나씩 복사 (고고엑스 일괄 픽업 매크로용)
         const copyAllHawbs = () => {
-            const targets = deliveryItems.filter(item => item.status !== '완료').sort((a, b) => a.no - b.no);
+            const targets = [...deliveryItems].sort((a, b) => a.no - b.no);
             const hawbs = [...new Set(targets.map(item => normalizeHawb(item.hawbNo).toUpperCase()).filter(Boolean))];
             if (hawbs.length === 0) {
                 showToastMessage('복사할 송장번호가 없습니다.');
@@ -2863,9 +2869,9 @@ JSON only: [{"no":1,"hawbNo":""}]`;
                 </button>
                 <div class="pt-0.5">
                     <!-- ▼▼▼ [수정된 부분] p 태그 클래스에 ${specialClass} 적용 ▼▼▼ -->
-                    <p class="text-base font-semibold ${currentFilter !== '배송중' ? 'cursor-pointer' : ''} ${data.isAddressValidated === false ? 'text-red-500 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'} ${specialClass}"
+                    <p class="text-base font-semibold ${currentFilter !== '배송중' ? 'cursor-pointer' : ''} ${data.isAddressValidated === false || data.addrWarn === `${data.baseAddress}|${data.detailAddress}` ? 'text-red-500 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'} ${specialClass}"
                        ${currentFilter !== '배송중' ? `data-action="open-smart-edit" data-uid="${data.uid}"` : ''}>
-                        ${fullAddress.trim() ? fullAddress : '<span class="text-red-500 dark:text-red-400 cursor-pointer underline font-medium">[주소 없음 (터치하여 입력)]</span>'}
+                        ${data.addrWarn === `${data.baseAddress}|${data.detailAddress}` ? '⚠️' : ''}${fullAddress.trim() ? fullAddress : '<span class="text-red-500 dark:text-red-400 cursor-pointer underline font-medium">[주소 없음 (터치하여 입력)]</span>'}
                     </p>
                     <!-- ▲▲▲ [수정 끝] ▲▲▲ -->
                     ${data.original_ocr_address ? `<p class="text-xs text-gray-500 dark:text-gray-400">(${data.original_ocr_address})</p>` : ''}
@@ -3421,11 +3427,14 @@ if (!tempApiKeyForLocalTest) {
                             }
 
                             ActivityLog.add('AI인식', { no, hawb: geminiItem.hawbNo || '', raw: geminiItem.rawOcrAddress || '', base: geminiItem.baseAddressKorean || '', detail: geminiItem.detailAddressKorean || '', company: geminiItem.receiverCompanyName || '', phone: geminiItem.receiverPhone || '' });
+                            const suspect = isSuspectAddress(geminiItem.rawOcrAddress, geminiItem.baseAddressKorean);
                             const validationResult = await validateAddressWithKakao(geminiItem.baseAddressKorean, geminiItem.detailAddressKorean);
                             ActivityLog.add('주소검증', { no, ok: validationResult.validated, base: validationResult.baseAddress || '', detail: validationResult.detailAddress || '' });
                             geminiItem.baseAddressKorean = validationResult.baseAddress;
                             geminiItem.detailAddressKorean = validationResult.detailAddress;
                             geminiItem.isAddressValidated = validationResult.validated;
+                            // 주소를 고치면 표시가 저절로 풀리도록 그때의 주소를 저장
+                            geminiItem.addrWarn = suspect ? `${validationResult.baseAddress || ''}|${validationResult.detailAddress || ''}` : '';
 
                             tempMergedResults.set(`${no}|${normalizeHawb(geminiItem.hawbNo)}`, geminiItem);
                         }
@@ -3477,7 +3486,8 @@ if (!tempApiKeyForLocalTest) {
                 deliveryCompletionTime: null, completionType: null, completionDetail: null,
                 addressLocation: null,
                 isStruckThrough: false,
-                isAddressValidated: item.isAddressValidated
+                isAddressValidated: item.isAddressValidated,
+                addrWarn: item.addrWarn || ''
             }));
             
             finalItems.forEach(newItem => {
@@ -3670,9 +3680,12 @@ if (!tempApiKeyForLocalTest) {
         history.pushState({ historyDetail: true }, '');
     });
     historySearch.addEventListener('input', renderHistory);
+    document.querySelectorAll('.menu-group').forEach(group => group.addEventListener('toggle', () => applyTheme(localStorage.getItem('theme') || 'system')));
     historyBack.addEventListener('click', () => history.back());
+    const leaveHistory = () => history.go(historyDate === null ? -1 : -2);
+    document.getElementById('history-close').addEventListener('click', leaveHistory);
     // 바깥을 누르면 닫기 (쌓아둔 뒤로가기 기록도 같이 정리)
-    historyModal.addEventListener('click', (event) => { if (event.target === historyModal) history.go(historyDate === null ? -1 : -2); });
+    historyModal.addEventListener('click', (event) => { if (event.target === historyModal) leaveHistory(); });
 
     historyExport.addEventListener('click', () => {
         const items = readHistory()[historyDate];
