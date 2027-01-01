@@ -702,7 +702,6 @@ html.dark .menu-group[open] > div { background-color: rgba(0, 0, 0, .25); border
                 </div>
                 <div class="flex items-center space-x-2">
                     <button type="button" id="history-delete" class="whitespace-nowrap px-3 py-1.5 bg-red-600 text-white rounded-md text-sm font-medium">삭제</button>
-                    <button type="button" id="history-export" class="whitespace-nowrap px-3 py-1.5 bg-blue-600 text-white rounded-md text-sm font-medium">내보내기</button>
                     <button type="button" id="history-close" class="whitespace-nowrap px-3 py-1.5 bg-gray-400 dark:bg-gray-600 text-white rounded-md text-sm font-medium">닫기</button>
                 </div>
             </div>
@@ -1222,8 +1221,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.42 BETA";
-            const changelog = "메뉴는 하나만 펼치고 가려지면 올려서 표시, 야간 제스처 영역 흰색 수정 시도, 저장·지난 기록에 운임, 기록 삭제";
+            const version = "2.0.43 BETA";
+            const changelog = "운임은 저장 알림에만 표시 (최소 18건), 지난 기록 내보내기 버튼 삭제";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3668,7 +3667,6 @@ if (!tempApiKeyForLocalTest) {
     const historyTitle = document.getElementById('history-title');
     const historySearch = document.getElementById('history-search');
     const historyBack = document.getElementById('history-back');
-    const historyExport = document.getElementById('history-export');
     const historyDelete = document.getElementById('history-delete');
     let historyDate = null;
 
@@ -3679,15 +3677,15 @@ if (!tempApiKeyForLocalTest) {
         return `${m}/${d} (${'일월화수목금토'[new Date(y, m - 1, d).getDay()]})`;
     };
 
-    // 운임: 한 건에 8,000원
-    const feeText = (count) => `${(count * 8000).toLocaleString('ko-KR')}원`;
+    // 운임: 한 건에 8,000원, 18건 미만은 18건(144,000원)으로 계산
+    const feeText = (count) => `${(Math.max(count, 18) * 8000).toLocaleString('ko-KR')}원`;
 
     exportDataButton.addEventListener('click', () => {
         if (deliveryItems.length === 0) { showMessage("저장할 데이터가 없습니다."); return; }
         const today = new Date().toLocaleDateString('sv-SE');
         const saved = readHistory()[today];
         if (!saved) return saveHistory(today);
-        openConfirmationModal(`${dateLabel(today)} 기록 ${saved.length}건(${feeText(saved.length)})이 이미 있습니다. 지금 목록 ${deliveryItems.length}건(${feeText(deliveryItems.length)})으로 덮어쓸까요?`, () => saveHistory(today));
+        openConfirmationModal(`${dateLabel(today)} 기록 ${saved.length}건이 이미 있습니다. 지금 목록 ${deliveryItems.length}건으로 덮어쓸까요?`, () => saveHistory(today));
     });
     const saveHistory = (today) => {
         const history = readHistory();
@@ -3710,13 +3708,13 @@ if (!tempApiKeyForLocalTest) {
         const history = readHistory();
         const detail = historyDate !== null;
         historyTitle.textContent = detail ? dateLabel(historyDate) : '지난 기록';
-        historyBack.style.display = historyExport.style.display = historyDelete.style.display = historySearch.style.display = detail ? '' : 'none';
+        historyBack.style.display = historyDelete.style.display = historySearch.style.display = detail ? '' : 'none';
         if (!detail) {
             const dates = Object.keys(history).sort().reverse();
             historyBody.innerHTML = dates.map(date => `
                 <button type="button" data-date="${esc(date)}" class="w-full flex justify-between items-center py-3 px-1 border-b border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200">
                     <span class="font-semibold">${dateLabel(date)}</span>
-                    <span class="text-sm text-gray-500 dark:text-gray-400">${history[date].length}건 · 완료 ${history[date].filter(i => i.status === '완료' && i.completionType !== '배송불가').length} · ${feeText(history[date].length)}</span>
+                    <span class="text-sm text-gray-500 dark:text-gray-400">${history[date].length}건 · 완료 ${history[date].filter(i => i.status === '완료' && i.completionType !== '배송불가').length}</span>
                 </button>`).join('') || '<p class="text-gray-500 dark:text-gray-400 text-center py-6">저장된 기록이 없습니다.<br>저장 버튼을 누르면 여기에 쌓입니다.</p>';
             return;
         }
@@ -3790,21 +3788,6 @@ if (!tempApiKeyForLocalTest) {
             showToastMessage(`${dateLabel(date)} 기록을 삭제했습니다.`);
             history.back();
         });
-    });
-
-    historyExport.addEventListener('click', () => {
-        const items = readHistory()[historyDate];
-        if (!items) return;
-        const fileName = `SF-${historyDate}.json`;
-        const url = URL.createObjectURL(new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        showToastMessage(`데이터가 '${fileName}' 파일로 저장되었습니다.`);
     });
 
     importDataInput.addEventListener('change', (event) => {
