@@ -1221,8 +1221,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.40 BETA";
-            const changelog = "원본 주소의 줄바꿈 표시 지시 제거 (시험)";
+            const version = "2.0.41 BETA";
+            const changelog = "주소·전화번호 수정 방식 사용 기록에 추가";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -2082,12 +2082,14 @@ JSON only: [{"no":1,"hawbNo":""}]`;
             const item = deliveryItems.find(i => i.uid === itemNo);
             if (!item) return;
 
+            let phoneErase = 0, phoneDigits = 0;
             const onOk = () => {
                 const phoneInput = document.getElementById('phone-edit-input');
                 if (!phoneInput) return;
                 const newPhoneNumber = phoneInput.value;
                 const itemIndex = deliveryItems.findIndex(i => i.uid === itemNo);
                 if (itemIndex > -1) {
+                    ActivityLog.add('전화번호수정방식', { uid: item.uid, no: item.no, way: newPhoneNumber ? '새로 입력' : '빈칸으로 저장', detail: `${newPhoneNumber.replace(/\D/g, '').length}자리, 입력 중 지움 ${phoneErase}번` });
                     deliveryItems[itemIndex].receiverTelephoneNo = newPhoneNumber;
                     saveDeliveryItemsToLocalStorage();
                     renderDeliveryCards(activeFilter);
@@ -2116,7 +2118,12 @@ JSON only: [{"no":1,"hawbNo":""}]`;
                         .replace(/^(\d{0,3})(\d{0,4})(\d{0,4})$/g, "$1-$2-$3")
                         .replace(/(\-{1,2})$/g, "");
                 }
-                newPhoneInput.addEventListener('input', (e) => autoHyphenOnInput(e.target));
+                newPhoneInput.addEventListener('input', (e) => {
+                    autoHyphenOnInput(e.target);
+                    const count = e.target.value.replace(/\D/g, '').length;
+                    if (count < phoneDigits) phoneErase++;
+                    phoneDigits = count;
+                });
                 newPhoneInput.focus();
 
                 // ▼▼▼ [핵심 수정] 'submit' 이벤트를 '수정 완료' 버튼 클릭으로 연결합니다. ▼▼▼
@@ -2278,6 +2285,22 @@ JSON only: [{"no":1,"hawbNo":""}]`;
             onConfirmCallback = null; 
         };
 
+        let addressEditStats = null;
+        const logAddressEdit = (item) => {
+            const t = addressEditStats;
+            if (!t) return;
+            const parts = [
+                t.chip && `조각 ${t.chip}번`,
+                t.num && `숫자버튼 ${t.num}번`,
+                t.unit && `길·동 버튼 ${t.unit}번`,
+                t.erase && `지움버튼 ${t.erase}번`,
+                (t.typed || t.deleted) && `자판 입력 ${t.typed}자·삭제 ${t.deleted}자`
+            ].filter(Boolean);
+            if (!parts.length && !t.cleared && !t.reverted) return;
+            const way = t.cleared ? '전체삭제 후 다시 작성' : (parts.length ? '부분수정' : '원본으로 되돌림');
+            ActivityLog.add('주소수정방식', { uid: item.uid, no: item.no, way, detail: (t.reverted ? ['원본 되돌림', ...parts] : parts).join(', ') });
+        };
+
         const openSmartEditModal = (itemNo) => {
             currentEditItemNo = itemNo;
             const item = deliveryItems.find(i => i.uid === itemNo);
@@ -2292,6 +2315,10 @@ JSON only: [{"no":1,"hawbNo":""}]`;
                 }
             };
             
+            // 주소를 어떤 방식으로 고쳤는지 모아두었다가 저장할 때 한 줄로 기록
+            const editStats = { cleared: false, reverted: false, chip: 0, num: 0, unit: 0, erase: 0, typed: 0, deleted: 0 };
+            addressEditStats = editStats;
+
             const originalFullAddress = item.baseAddress + (item.detailAddress ? `, ${item.detailAddress}` : '');
             
             originalAddressDisplay.textContent = item.original_ocr_address || '원본 주소 없음';
@@ -2304,6 +2331,24 @@ JSON only: [{"no":1,"hawbNo":""}]`;
             oldTextarea.parentNode.replaceChild(newTextarea, oldTextarea);
             
             newTextarea.addEventListener('input', markAsChanged);
+            let beforeTyping = newTextarea.value;
+            newTextarea.addEventListener('beforeinput', () => {
+                beforeTyping = newTextarea.value;
+                // 전체 선택 후 덮어쓰기 (새 글자가 기존 첫 글자와 같아도 전체삭제로 인식)
+                if (beforeTyping.length > 1 && newTextarea.selectionStart === 0 && newTextarea.selectionEnd === beforeTyping.length) editStats.cleared = true;
+            });
+            newTextarea.addEventListener('input', () => {
+                const a = beforeTyping, b = newTextarea.value;
+                let head = 0, tail = 0;
+                while (head < a.length && head < b.length && a[head] === b[head]) head++;
+                while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+                const removed = a.length - head - tail, added = b.length - head - tail;
+                if (a && (!b || (a.length > 1 && removed === a.length))) editStats.cleared = true;
+                // 한 글자가 다른 글자로 바뀐 것은 한글 조합 중인 것이므로 삭제로 세지 않음
+                if (removed === 1 && added >= 1) editStats.typed += added - 1;
+                else { editStats.typed += added; editStats.deleted += removed; }
+                beforeTyping = b;
+            });
             newTextarea.addEventListener('input', autoResizeTextarea);
 
             // ▼▼▼ [추가 시작] 복제된 새 입력창에 주소 이동 이벤트 리스너를 다시 등록합니다. ▼▼▼
@@ -2359,6 +2404,7 @@ JSON only: [{"no":1,"hawbNo":""}]`;
 
                     const input = document.getElementById('editable-address-input'); // 항상 최신 입력창을 찾음
                     let currentValue = input.value;
+                    const valueBefore = currentValue;
                     const act = button.dataset.action;
                     const val = button.dataset.value;
 
@@ -2381,6 +2427,12 @@ JSON only: [{"no":1,"hawbNo":""}]`;
                             break;
                         default: input.value = currentValue + (val !== undefined ? val : act); break;
                     }
+                    // 첫 주소 조각을 누르면 기존 주소가 통째로 지워짐
+                    if (valueBefore && (!currentValue || !input.value)) editStats.cleared = true;
+                    if (act.startsWith('backspace')) editStats.erase++;
+                    else if (button.closest('#address-pieces-container')) editStats.chip++;
+                    else if (button.closest('#number-keypad')) editStats.num++;
+                    else editStats.unit++;
                     try { autoResizeTextarea({ target: input }); } catch (err) {}
                 });
                 return button;
@@ -2429,6 +2481,7 @@ JSON only: [{"no":1,"hawbNo":""}]`;
                     const originalBase = typeof item.ai_base_address !== 'undefined' ? item.ai_base_address : item.baseAddress;
                     const originalDetail = typeof item.ai_detail_address !== 'undefined' ? item.ai_detail_address : item.detailAddress;
                     currentTextarea.value = originalBase + (originalDetail ? `, ${originalDetail}` : '');
+                    Object.assign(editStats, { cleared: false, reverted: true, chip: 0, num: 0, unit: 0, erase: 0, typed: 0, deleted: 0 });
                     autoResizeTextarea({ target: currentTextarea });
                     document.getElementById('address-pieces-container').dataset.isPieceClicked = 'false';
                 }
@@ -2436,6 +2489,7 @@ JSON only: [{"no":1,"hawbNo":""}]`;
 
             newResetBtn.addEventListener('click', () => {
                 const currentTextarea = document.getElementById('editable-address-input');
+                if (currentTextarea.value) editStats.cleared = true;
                 currentTextarea.value = '';
                 autoResizeTextarea({ target: currentTextarea });
                 document.getElementById('address-pieces-container').dataset.isPieceClicked = 'false';
@@ -2547,6 +2601,7 @@ JSON only: [{"no":1,"hawbNo":""}]`;
                     console.log(`Item ${currentEditItemNo} saved without changes to feedback_status.`);
                 }
 
+                logAddressEdit(deliveryItems[itemIndex]);
                 deliveryItems[itemIndex].baseAddress = base;
                 deliveryItems[itemIndex].detailAddress = detail;
                 deliveryItems[itemIndex].addressLocation = null;
