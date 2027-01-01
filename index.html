@@ -698,11 +698,12 @@ html.dark .menu-group[open] > div { background-color: rgba(0, 0, 0, .25); border
             <div class="flex items-center justify-between mb-3">
                 <div class="flex items-center space-x-2">
                     <button type="button" id="history-back" class="px-2 py-1 text-xl text-gray-600 dark:text-gray-300">←</button>
-                    <h2 id="history-title" class="text-xl font-semibold text-gray-800 dark:text-gray-200"></h2>
+                    <h2 id="history-title" class="whitespace-nowrap text-xl font-semibold text-gray-800 dark:text-gray-200"></h2>
                 </div>
                 <div class="flex items-center space-x-2">
-                    <button type="button" id="history-export" class="px-3 py-1.5 bg-blue-600 text-white rounded-md text-sm font-medium">내보내기</button>
-                    <button type="button" id="history-close" class="px-3 py-1.5 bg-gray-400 dark:bg-gray-600 text-white rounded-md text-sm font-medium">닫기</button>
+                    <button type="button" id="history-delete" class="whitespace-nowrap px-3 py-1.5 bg-red-600 text-white rounded-md text-sm font-medium">삭제</button>
+                    <button type="button" id="history-export" class="whitespace-nowrap px-3 py-1.5 bg-blue-600 text-white rounded-md text-sm font-medium">내보내기</button>
+                    <button type="button" id="history-close" class="whitespace-nowrap px-3 py-1.5 bg-gray-400 dark:bg-gray-600 text-white rounded-md text-sm font-medium">닫기</button>
                 </div>
             </div>
             <input type="search" id="history-search" placeholder="번호·이름·주소·송장번호·전화" class="mb-2 w-full px-3 py-2 rounded-md border border-gray-300 dark:border-gray-600 bg-transparent text-sm text-gray-800 dark:text-gray-200">
@@ -1221,8 +1222,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.41 BETA";
-            const changelog = "주소·전화번호 수정 방식 사용 기록에 추가";
+            const version = "2.0.42 BETA";
+            const changelog = "메뉴는 하나만 펼치고 가려지면 올려서 표시, 야간 제스처 영역 흰색 수정 시도, 저장·지난 기록에 운임, 기록 삭제";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -3668,6 +3669,7 @@ if (!tempApiKeyForLocalTest) {
     const historySearch = document.getElementById('history-search');
     const historyBack = document.getElementById('history-back');
     const historyExport = document.getElementById('history-export');
+    const historyDelete = document.getElementById('history-delete');
     let historyDate = null;
 
     const readHistory = () => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || {}; } catch (e) { return {}; } };
@@ -3677,12 +3679,15 @@ if (!tempApiKeyForLocalTest) {
         return `${m}/${d} (${'일월화수목금토'[new Date(y, m - 1, d).getDay()]})`;
     };
 
+    // 운임: 한 건에 8,000원
+    const feeText = (count) => `${(count * 8000).toLocaleString('ko-KR')}원`;
+
     exportDataButton.addEventListener('click', () => {
         if (deliveryItems.length === 0) { showMessage("저장할 데이터가 없습니다."); return; }
         const today = new Date().toLocaleDateString('sv-SE');
         const saved = readHistory()[today];
         if (!saved) return saveHistory(today);
-        openConfirmationModal(`${dateLabel(today)} 기록 ${saved.length}건이 이미 있습니다. 지금 목록 ${deliveryItems.length}건으로 덮어쓸까요?`, () => saveHistory(today));
+        openConfirmationModal(`${dateLabel(today)} 기록 ${saved.length}건(${feeText(saved.length)})이 이미 있습니다. 지금 목록 ${deliveryItems.length}건(${feeText(deliveryItems.length)})으로 덮어쓸까요?`, () => saveHistory(today));
     });
     const saveHistory = (today) => {
         const history = readHistory();
@@ -3698,20 +3703,20 @@ if (!tempApiKeyForLocalTest) {
                 delete history[oldest];
             }
         }
-        showToastMessage(`${dateLabel(today)} 기록 ${deliveryItems.length}건을 앱에 저장했습니다.`);
+        showToastMessage(`${dateLabel(today)} 기록 ${deliveryItems.length}건 · ${feeText(deliveryItems.length)}을 앱에 저장했습니다.`);
     };
 
     const renderHistory = () => {
         const history = readHistory();
         const detail = historyDate !== null;
         historyTitle.textContent = detail ? dateLabel(historyDate) : '지난 기록';
-        historyBack.style.display = historyExport.style.display = historySearch.style.display = detail ? '' : 'none';
+        historyBack.style.display = historyExport.style.display = historyDelete.style.display = historySearch.style.display = detail ? '' : 'none';
         if (!detail) {
             const dates = Object.keys(history).sort().reverse();
             historyBody.innerHTML = dates.map(date => `
                 <button type="button" data-date="${esc(date)}" class="w-full flex justify-between items-center py-3 px-1 border-b border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200">
                     <span class="font-semibold">${dateLabel(date)}</span>
-                    <span class="text-sm text-gray-500 dark:text-gray-400">${history[date].length}건 · 완료 ${history[date].filter(i => i.status === '완료' && i.completionType !== '배송불가').length}</span>
+                    <span class="text-sm text-gray-500 dark:text-gray-400">${history[date].length}건 · 완료 ${history[date].filter(i => i.status === '완료' && i.completionType !== '배송불가').length} · ${feeText(history[date].length)}</span>
                 </button>`).join('') || '<p class="text-gray-500 dark:text-gray-400 text-center py-6">저장된 기록이 없습니다.<br>저장 버튼을 누르면 여기에 쌓입니다.</p>';
             return;
         }
@@ -3755,11 +3760,37 @@ if (!tempApiKeyForLocalTest) {
     });
     historySearch.addEventListener('input', renderHistory);
     document.querySelectorAll('.menu-group').forEach(group => group.addEventListener('toggle', () => applyTheme(localStorage.getItem('theme') || 'system')));
+    // 메뉴는 한 번에 하나만 펼치고, 펼친 내용이 화면 아래로 가려지면 보이는 만큼 올림
+    document.querySelectorAll('.menu-group').forEach(group => group.addEventListener('toggle', () => {
+        if (!group.open) return;
+        document.querySelectorAll('.menu-group').forEach(other => { if (other !== group) other.open = false; });
+        requestAnimationFrame(() => {
+            const view = document.getElementById('main-content-wrapper');
+            const area = view.getBoundingClientRect(), box = group.getBoundingClientRect();
+            const hidden = box.bottom + 12 - Math.min(area.bottom, window.innerHeight);
+            const shift = box.top < area.top ? box.top - area.top - 8 : Math.min(hidden, box.top - area.top - 8);
+            if (shift < 0 ? box.top < area.top : shift > 0) view.scrollBy({ top: shift, behavior: 'smooth' });
+        });
+    }));
     historyBack.addEventListener('click', () => history.back());
     const leaveHistory = () => history.go(historyDate === null ? -1 : -2);
     document.getElementById('history-close').addEventListener('click', leaveHistory);
     // 바깥을 누르면 닫기 (쌓아둔 뒤로가기 기록도 같이 정리)
     historyModal.addEventListener('click', (event) => { if (event.target === historyModal) leaveHistory(); });
+
+    // 잘못 저장한 날짜의 기록 삭제 (지금 배송 목록은 그대로)
+    historyDelete.addEventListener('click', () => {
+        const date = historyDate;
+        const count = (readHistory()[date] || []).length;
+        openConfirmationModal(`${dateLabel(date)} 기록 ${count}건을 삭제할까요? 되돌릴 수 없습니다.`, () => {
+            const saved = readHistory();
+            delete saved[date];
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(saved));
+            ActivityLog.add('기록삭제', { date, count });
+            showToastMessage(`${dateLabel(date)} 기록을 삭제했습니다.`);
+            history.back();
+        });
+    });
 
     historyExport.addEventListener('click', () => {
         const items = readHistory()[historyDate];
