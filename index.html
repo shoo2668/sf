@@ -1221,8 +1221,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.43 BETA";
-            const changelog = "운임은 저장 알림에만 표시 (최소 18건), 지난 기록 내보내기 버튼 삭제";
+            const version = "2.0.44 BETA";
+            const changelog = "완료 시간 수정 오류, 되돌리기 후 이름 덮어쓰기, 긴 주소 넘침 수정, 전화번호 수정창에 기존 번호와 ✕ 버튼, 제스처 영역 구분줄 수정 시도";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -2082,14 +2082,21 @@ JSON only: [{"no":1,"hawbNo":""}]`;
             const item = deliveryItems.find(i => i.uid === itemNo);
             if (!item) return;
 
-            let phoneErase = 0, phoneDigits = 0;
+            // 칸에 넣어둘 기존 번호 (숫자만). "번호-끝자리" 묶음 표기는 앞 번호만
+            const oldPhone = String(item.receiverTelephoneNo || '');
+            const phoneRange = oldPhone.match(/^(\d{7,})-(\d+)$/);
+            const oldDigits = (phoneRange ? phoneRange[1] : oldPhone).replace(/\D/g, '');
+            let phoneErase = 0, phoneDigits = oldDigits.length;
             const onOk = () => {
                 const phoneInput = document.getElementById('phone-edit-input');
                 if (!phoneInput) return;
                 const newPhoneNumber = phoneInput.value;
+                // 빈칸이거나 바뀐 게 없으면 기존 번호를 그대로 둠
+                const newDigits = newPhoneNumber.replace(/\D/g, '');
+                if (!newDigits || newDigits === oldDigits) return;
                 const itemIndex = deliveryItems.findIndex(i => i.uid === itemNo);
                 if (itemIndex > -1) {
-                    ActivityLog.add('전화번호수정방식', { uid: item.uid, no: item.no, way: newPhoneNumber ? '새로 입력' : '빈칸으로 저장', detail: `${newPhoneNumber.replace(/\D/g, '').length}자리, 입력 중 지움 ${phoneErase}번` });
+                    ActivityLog.add('전화번호수정방식', { uid: item.uid, no: item.no, way: '수정', detail: `${newPhoneNumber.replace(/\D/g, '').length}자리, 입력 중 지움 ${phoneErase}번` });
                     deliveryItems[itemIndex].receiverTelephoneNo = newPhoneNumber;
                     saveDeliveryItemsToLocalStorage();
                     renderDeliveryCards(activeFilter);
@@ -2100,7 +2107,10 @@ JSON only: [{"no":1,"hawbNo":""}]`;
             const bodyHtml = `
                 <p class="text-sm text-gray-600 dark:text-gray-400 mb-2">숫자만 입력하세요. 자동으로 하이픈(-)이 추가됩니다.</p>
                 <form id="phone-edit-form">
-                    <input type="tel" id="phone-edit-input" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md focus:ring-blue-500 focus:border-blue-500 text-lg bg-white dark:bg-gray-700" value="" inputmode="numeric" maxlength="13">
+                    <div class="relative">
+                        <input type="tel" id="phone-edit-input" class="w-full p-2 pr-11 border border-gray-300 dark:border-gray-600 rounded-md focus:ring-blue-500 focus:border-blue-500 text-lg bg-white dark:bg-gray-700" value="" inputmode="numeric" maxlength="13">
+                        <button type="button" id="phone-edit-clear" aria-label="전체 지우기" class="absolute right-0 top-0 h-full w-11 text-xl font-bold text-red-500">✕</button>
+                    </div>
                 </form>
             `;
             
@@ -2113,10 +2123,11 @@ JSON only: [{"no":1,"hawbNo":""}]`;
             
             if (phoneForm && newPhoneInput) {
                 const autoHyphenOnInput = (target) => {
-                    target.value = target.value
-                        .replace(/[^0-9]/g, '')
-                        .replace(/^(\d{0,3})(\d{0,4})(\d{0,4})$/g, "$1-$2-$3")
-                        .replace(/(\-{1,2})$/g, "");
+                    const d = target.value.replace(/\D/g, '');
+                    // 지역번호 길이에 맞춰 끊음: 02는 두 자리, 나머지는 세 자리
+                    const head = d.startsWith('02') ? 2 : 3;
+                    const mid = d.length - head > 7 ? 4 : 3;
+                    target.value = [d.slice(0, head), d.slice(head, head + mid), d.slice(head + mid)].filter(Boolean).join('-');
                 }
                 newPhoneInput.addEventListener('input', (e) => {
                     autoHyphenOnInput(e.target);
@@ -2124,7 +2135,19 @@ JSON only: [{"no":1,"hawbNo":""}]`;
                     if (count < phoneDigits) phoneErase++;
                     phoneDigits = count;
                 });
+                newPhoneInput.value = oldDigits;
+                autoHyphenOnInput(newPhoneInput);
+                const clearButton = document.getElementById('phone-edit-clear');
+                // 버튼을 눌러도 자판이 내려가지 않게 함
+                clearButton.addEventListener('pointerdown', (event) => event.preventDefault());
+                clearButton.addEventListener('click', () => {
+                    if (newPhoneInput.value) phoneErase++;
+                    newPhoneInput.value = '';
+                    phoneDigits = 0;
+                    newPhoneInput.focus();
+                });
                 newPhoneInput.focus();
+                newPhoneInput.setSelectionRange(newPhoneInput.value.length, newPhoneInput.value.length);
 
                 // ▼▼▼ [핵심 수정] 'submit' 이벤트를 '수정 완료' 버튼 클릭으로 연결합니다. ▼▼▼
                 phoneForm.addEventListener('submit', (event) => {
@@ -2145,19 +2168,10 @@ JSON only: [{"no":1,"hawbNo":""}]`;
 
             const currentTime = item.deliveryCompletionTime.split(' ')[3].substring(0, 5);
 
-            confirmationModalTitle.textContent = `${item.no}번 완료 시간 수정`;
-            
-            confirmationModalBody.innerHTML = `
+            openConfirmationModal(`
                 <p class="text-sm text-gray-600 dark:text-gray-400 mb-2">변경할 완료 시간을 선택하세요.</p>
                 <input type="time" id="time-edit-input" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md focus:ring-blue-500 focus:border-blue-500 text-lg bg-white dark:bg-gray-700" value="${currentTime}">
-            `;
-            
-            confirmOkButton.textContent = '수정 완료';
-            confirmCancelButton.textContent = '취소';
-            confirmCancelButton.style.display = '';
-            confirmationModalButtons.style.display = 'flex';
-            
-            onConfirmCallback = () => {
+            `, () => {
                 const timeInput = document.getElementById('time-edit-input');
                 const newTime = timeInput.value;
 
@@ -2174,10 +2188,8 @@ JSON only: [{"no":1,"hawbNo":""}]`;
                         showToastMessage(`${item.no}번 완료 시간이 수정되었습니다.`);
                     }
                 }
-            };
-
-            document.body.classList.add('modal-open');
-            confirmationModal.style.display = 'flex';
+            }, '수정 완료', '취소');
+            confirmationModalTitle.textContent = `${item.no}번 완료 시간 수정`;
         };
 
         const openSignatureModal = (itemNo) => { 
@@ -2213,7 +2225,7 @@ JSON only: [{"no":1,"hawbNo":""}]`;
                         completionType = '직접입력'; 
                     }
                     
-                    if (item.completionType === '본인전달') {
+                    if (item.status === '완료' && item.completionType === '본인전달') {
                         deliveryItems = deliveryItems.map(i => i.uid === currentSignatureItemNo ? { ...i, receiverNameKorean: signatureText } : i);
                     }
 
@@ -2626,8 +2638,6 @@ JSON only: [{"no":1,"hawbNo":""}]`;
         
         smartEditExitBtn.addEventListener('click', closeSmartEditModal);
         editableAddressInput.addEventListener('input', autoResizeTextarea);
-        confirmOkButton.addEventListener('click', () => { if (onConfirmCallback) onConfirmCallback(); closeConfirmationModal(); });
-        confirmCancelButton.addEventListener('click', closeConfirmationModal);
         clearSignatureBtn.addEventListener('click', () => signatureTextInput.value = '');
         cancelSignatureBtn.addEventListener('click', closeSignatureModal);
         saveSignatureBtn.addEventListener('click', saveSignature);
@@ -2936,21 +2946,21 @@ JSON only: [{"no":1,"hawbNo":""}]`;
                 <button data-action="open-map" data-uid="${data.uid}" class="map-icon-button rounded-full flex items-center justify-center ${mapButtonClass} ${isMapButtonActive ? '' : 'opacity-50 cursor-not-allowed'}" ${isMapButtonActive ? '' : 'disabled'}>
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22a1 1 0 0 1-1-1v-4a1 1 0 0 1 .445-.832l3-2a1 1 0 0 1 1.11 0l3 2A1 1 0 0 1 22 17v4a1 1 0 0 1-1 1z"/><path d="M18 10a8 8 0 0 0-16 0c0 4.993 5.539 10.193 7.399 11.799a1 1 0 0 0 .601.2"/><path d="M18 22v-3"/><circle cx="10" cy="10" r="3"/></svg>
                 </button>
-                <div class="pt-0.5">
+                <div class="pt-0.5 min-w-0 break-words">
                     <!-- ▼▼▼ [수정된 부분] p 태그 클래스에 ${specialClass} 적용 ▼▼▼ -->
                     <p class="text-base font-semibold ${currentFilter !== '배송중' ? 'cursor-pointer' : ''} ${data.isAddressValidated === false ? 'text-red-500 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'} ${specialClass}"
                        ${currentFilter !== '배송중' ? `data-action="open-smart-edit" data-uid="${data.uid}"` : ''}>
                         ${data.isAddressValidated !== false && data.addrWarn === `${data.baseAddress}|${data.detailAddress}` ? '⚠️' : ''}${fullAddress.trim() ? fullAddress : '<span class="text-red-500 dark:text-red-400 cursor-pointer underline font-medium">[주소 없음 (터치하여 입력)]</span>'}
                     </p>
                     <!-- ▲▲▲ [수정 끝] ▲▲▲ -->
-                    ${data.original_ocr_address ? `<p class="text-xs text-gray-500 dark:text-gray-400">(${data.original_ocr_address})</p>` : ''}
+                    ${data.original_ocr_address ? `<p class="text-xs text-gray-500 dark:text-gray-400 break-all">(${data.original_ocr_address})</p>` : ''}
                 </div>
             </div>
             <div class="flex items-start space-x-2.5">
                 <div class="flex-shrink-0 pt-1 text-gray-500 dark:text-gray-400">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>
                 </div>
-                <div>
+                <div class="min-w-0 break-words">
                     <p class="text-base text-blue-600 dark:text-blue-400 font-semibold">${data.companyNameKorean || 'N/A'}</p>
                     ${data.companyNameOriginal && data.companyNameOriginal !== data.companyNameKorean ? `<p class="text-xs text-gray-500 dark:text-gray-400">(${data.companyNameOriginal})</p>` : ''}
                 </div>
