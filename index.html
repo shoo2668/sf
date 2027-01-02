@@ -1025,6 +1025,7 @@ const GEMINI_PROMPT = `Analyze the provided images (one or more) containing deli
         - "3.1 manse" -> "3.1만세"
         - "samam" -> "삼암"
         - "dalmajiro" -> "달맞이로"
+        - "beondeon" -> "번던"
 
         - **RI + LOT NUMBER (NEVER INVENT A ROAD):** If the address has a "-RI" (리) name and a lot number but NO road name (no -ro / -gil / -daero), "baseAddressKorean" is eup/myeon + 리 + the lot number. Example: "#202-8 KOJU-RI PALTAN-MYUN HWASENG CITY" -> "baseAddressKorean": "화성시 팔탄면 고주리 202-8". Never turn the 리 name into a road name, and never move the lot number to "detailAddressKorean".
     *   **STEP 3 (PROVEN ADDRESS ASSEMBLY):** From translated address, assemble "baseAddressKorean" and "detailAddressKorean"
@@ -1221,8 +1222,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.45 BETA";
-            const changelog = "내장 스캐너에서 고른 배율 기억";
+            const version = "2.0.46 BETA";
+            const changelog = "로마자 사전에 beondeon → 번던 추가.";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
