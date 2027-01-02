@@ -1221,8 +1221,8 @@ const sendCompletionNotification = (item) => {
         };
 
         const setVersionInfo = () => {
-            const version = "2.0.44 BETA";
-            const changelog = "완료 시간 수정 오류, 되돌리기 후 이름 덮어쓰기, 긴 주소 넘침 수정, 전화번호 수정창에 기존 번호와 ✕ 버튼, 제스처 영역 구분줄 수정 시도";
+            const version = "2.0.45 BETA";
+            const changelog = "내장 스캐너에서 고른 배율 기억";
             if (versionText) versionText.textContent = version;
             if (versionChangelog) versionChangelog.textContent = changelog;
         };
@@ -4315,7 +4315,7 @@ if (!tempApiKeyForLocalTest) {
                     <p data-role="msg" class="text-sm">카메라를 여는 중…</p>
                 <p data-role="engine" class="text-xs opacity-70"></p>
                     <div style="display:flex;gap:8px;width:100%;max-width:20rem">
-                        <button type="button" data-role="zoom" hidden class="flex-1 py-3 rounded-lg bg-gray-700">1배로</button>
+                        <button type="button" data-role="zoom" hidden class="flex-1 py-3 rounded-lg bg-gray-700">배율</button>
                         <button type="button" data-role="torch" hidden class="flex-1 py-3 rounded-lg bg-gray-700">손전등</button>
                         <button type="button" data-role="lens" hidden class="flex-1 py-3 rounded-lg bg-gray-700">카메라 전환</button>
             <button type="button" data-role="close" class="flex-1 py-3 rounded-lg bg-gray-700">닫기</button>
@@ -4369,13 +4369,17 @@ if (!tempApiKeyForLocalTest) {
                 const caps = track.getCapabilities ? track.getCapabilities() : {};
                 const apply = (option) => track.applyConstraints({ advanced: [option] }).catch(() => {});
                 if (caps.zoom && caps.zoom.max >= 2) {
-                    let zoomed = true;
-                    apply({ zoom: 2 });
+                    // 마지막에 고른 배율을 기억 (처음에는 2배)
+                    let zoomed = localStorage.getItem('scanZoom') !== '1';
+                    const showZoom = () => { $('zoom').textContent = `배율 ${zoomed ? 2 : 1}×`; };
+                    apply({ zoom: zoomed ? 2 : 1 });
+                    showZoom();
                     $('zoom').hidden = false;
                     $('zoom').addEventListener('click', () => {
                         zoomed = !zoomed;
+                        localStorage.setItem('scanZoom', zoomed ? '2' : '1');
                         apply({ zoom: zoomed ? 2 : 1 });
-                        $('zoom').textContent = zoomed ? '1배로' : '2배 확대';
+                        showZoom();
                     });
                 }
                 if (caps.torch) {
